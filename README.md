@@ -255,7 +255,9 @@ class User extends Model
 
 For events not tied to a model lifecycle — approving a report, exporting data, any custom business action — the package gives you three equivalent ways to write a log entry. Pick the one that fits your style.
 
-**Facade** (recommended — no import needed, IDE-friendly):
+#### Facade
+
+Recommended — no import needed, IDE-friendly:
 
 ```php
 Audited::log(AuditAction::Approve, 'Collections', 'Approved Sunday collection.');
@@ -272,7 +274,9 @@ Audited::log(
 
 The `Audited` facade is registered automatically via Laravel's package auto-discovery — no `use` import required in your controllers or services.
 
-**Global helper** (best for quick one-liners):
+#### Global helper
+
+Best for quick one-liners:
 
 ```php
 audited(AuditAction::Approve, 'Collections', 'Approved Sunday collection.');
@@ -282,7 +286,9 @@ audited('transfer', 'Ministers', 'Transferred Rev. John to St. Peters Parish');
 
 The `audited()` helper is loaded automatically via Composer's `files` autoload — available everywhere in your application with no imports.
 
-**Service class** (explicit, useful when injecting or mocking):
+#### Service class
+
+Explicit, useful when injecting or mocking:
 
 ```php
 use Williamug\Audited\Services\ActivityLogService;

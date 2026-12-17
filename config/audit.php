@@ -143,12 +143,12 @@ return [
     |--------------------------------------------------------------------------
     | Access Gate
     |--------------------------------------------------------------------------
-    | Name of the Gate ability a user must pass to read logs through the JSON
-    | API or the Livewire log table, e.g. 'viewAuditLogs'. Define it with
-    | Gate::define() in your application.
+    | Decides who can read the logs. Define a 'viewAuditLogs' gate in your
+    | application and it is used automatically; set this only to use an ability
+    | with another name.
     |
-    | When null, no check is made: anyone who passes 'api_middleware' can read
-    | every log entry through the API. Setting this is strongly recommended.
+    | Without a gate, the built-in page opens only in the local environment, but
+    | the JSON API and Livewire table are not restricted.
     */
     'gate' => env('AUDIT_GATE'),
 
@@ -156,18 +156,22 @@ return [
     |--------------------------------------------------------------------------
     | Audited UI
     |--------------------------------------------------------------------------
-    | Serves the <audited-timeline> tag, which works in Blade, Vue, React and
-    | Svelte without npm or Tailwind. Its data is only readable through signed
-    | links created with $model->auditTimelineUrl().
+    | Serves a ready-made audit log page, plus the <audited-log-table> and
+    | <audited-timeline> tags, which work in Blade, Vue, React and Svelte
+    | without npm or Tailwind.
     |
-    | 'ui'              — set to false to register no UI routes.
-    | 'ui_prefix'       — URL prefix for the script and data routes.
-    | 'ui_middleware'   — must start the session, so links can be tied to a user.
-    | 'ui_link_minutes' — how long a timeline link stays valid.
+    | 'ui'                 — set to false to register no UI routes.
+    | 'ui_page'            — path of the page; null to register no page.
+    | 'ui_page_middleware' — for the page and table, e.g. ['web', 'auth:admin'].
+    | 'ui_prefix'          — URL prefix for the script and data routes.
+    | 'ui_middleware'      — for timeline links; must start the session.
+    | 'ui_link_minutes'    — how long a timeline link stays valid.
     */
-    'ui'              => env('AUDIT_UI', true),
-    'ui_prefix'       => 'audited/ui',
-    'ui_middleware'   => ['web'],
-    'ui_link_minutes' => 120,
+    'ui'                 => env('AUDIT_UI', true),
+    'ui_page'            => 'audited',
+    'ui_page_middleware' => ['web'],
+    'ui_prefix'          => 'audited/ui',
+    'ui_middleware'      => ['web'],
+    'ui_link_minutes'    => 120,
 
 ];

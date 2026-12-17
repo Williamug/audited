@@ -5,8 +5,11 @@ namespace Williamug\Audited\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Williamug\Audited\Models\AuditLog;
+use Williamug\Audited\Support\AuditAccess;
+use Williamug\Audited\Support\AuditLogQuery;
 use Williamug\Audited\Support\TimelineLink;
 use Williamug\Audited\Support\ValueFormatter;
 
@@ -21,6 +24,56 @@ class AuditUiController extends Controller
             'Content-Type'  => 'text/javascript; charset=utf-8',
             'Cache-Control' => 'public, max-age=31536000',
         ]);
+    }
+
+    public function page(): View
+    {
+        AuditAccess::authorizePage();
+
+        return view('audited::page');
+    }
+
+    public function logs(Request $request): JsonResponse
+    {
+        AuditAccess::authorizePage();
+
+        $filters = $request->validate([
+            'search'   => 'nullable|string|max:200',
+            'action'   => 'nullable|string|max:50',
+            'module'   => 'nullable|string|max:80',
+            'level'    => 'nullable|string|max:255',
+            'platform' => 'nullable|string|max:20',
+            'dateFrom' => 'nullable|date_format:Y-m-d',
+            'dateTo'   => 'nullable|date_format:Y-m-d',
+        ]);
+
+        // No total: counting every match is slow on large log tables.
+        $query = AuditLogQuery::filtered($filters);
+        $logs  = $query->latest($query->getModel()->getKeyName())->simplePaginate(25);
+
+        return response()->json([
+            'entries'  => collect($logs->items())->map(fn ($log) => $this->entry($log, true) + $this->details($log)),
+            'has_more' => $logs->hasMorePages(),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /** Values for the filter menus, requested once when the table loads. */
+    public function filters(): JsonResponse
+    {
+        AuditAccess::authorizePage();
+
+        $modelClass = config('audit.model', AuditLog::class);
+        $values = fn (string $column) => $modelClass::query()
+            ->distinct()->orderBy($column)->pluck($column)->filter()->values();
+
+        return response()->json([
+            'actions' => $values('action')->map(fn ($action) => [
+                'value' => $action,
+                'label' => (new AuditLog(['action' => $action]))->action_label,
+            ]),
+            'modules' => $values('module'),
+            'levels'  => $values('user_level'),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function timeline(Request $request): JsonResponse
@@ -56,6 +109,25 @@ class AuditUiController extends Controller
             'actor_type'   => $log->causer_type,
             'created_at'   => $log->created_at?->toIso8601String(),
             'changes'      => $showValues ? $this->changes($log) : [],
+        ];
+    }
+
+    private function details(AuditLog $log): array
+    {
+        return [
+            'actor_level' => $log->user_level,
+            'platform'    => $log->platform,
+            'details'     => collect([
+                'IP address' => $log->ip_address,
+                'Request'    => $log->url ? trim($log->http_method . ' ' . $log->url) : null,
+                'Route'      => $log->route_name,
+                'Guard'      => $log->auth_guard,
+                'User agent' => $log->user_agent,
+                'Request ID' => $log->request_id,
+            ])->merge(collect($log->tags)->mapWithKeys(
+                fn ($value, $key) => ["Tag: {$key}" => ValueFormatter::format($value)],
+            ))->filter(fn ($value) => $value !== null && $value !== '')
+                ->map(fn ($value, $label) => ['label' => $label, 'value' => $value])->values(),
         ];
     }
 

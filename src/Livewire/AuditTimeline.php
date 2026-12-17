@@ -46,6 +46,7 @@ class AuditTimeline extends Component
             ->where('subject_type', $this->subjectType)
             ->where('subject_id', $this->subjectId)
             ->latest()
+            ->latest((new $modelClass)->getKeyName()) // entries saved in the same second
             ->paginate($this->perPage);
 
         return view('audited::livewire.audit-timeline', [

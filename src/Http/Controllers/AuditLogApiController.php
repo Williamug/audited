@@ -44,6 +44,7 @@ class AuditLogApiController extends Controller
             ->where('subject_type', $request->input('subject_type'))
             ->where('subject_id', $request->input('subject_id'))
             ->latest()
+            ->latest((new $modelClass)->getKeyName())
             ->paginate($perPage)
             ->withQueryString();
 

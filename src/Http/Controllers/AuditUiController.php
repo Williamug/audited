@@ -50,8 +50,7 @@ class AuditUiController extends Controller
         ]);
 
         // No total: counting every match is slow on large log tables.
-        $query = AuditLogQuery::filtered($filters);
-        $logs  = $query->latest($query->getModel()->getKeyName())->simplePaginate(25);
+        $logs = AuditLogQuery::filtered($filters)->simplePaginate(25);
 
         return response()->json([
             'entries'  => collect($logs->items())->map(fn ($log) => $this->entry($log, true) + $this->details($log)),

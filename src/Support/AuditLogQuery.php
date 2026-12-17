@@ -17,7 +17,7 @@ class AuditLogQuery
     public static function filtered(array $filters): Builder
     {
         $modelClass = config('audit.model', AuditLog::class);
-        $query = $modelClass::query()->latest();
+        $query = $modelClass::query()->latest()->latest((new $modelClass)->getKeyName());
 
         if ($search = $filters['search'] ?? null) {
             $query->where(function ($q) use ($search) {

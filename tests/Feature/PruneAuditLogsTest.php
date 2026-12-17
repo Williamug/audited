@@ -101,3 +101,42 @@ test('dry run reports count without deleting', function () {
     $this->assertDatabaseCount('audit_logs', 3);
     $this->assertDatabaseHas('audit_logs', ['id' => $kept->id]);
 });
+
+test('it rejects invalid months and deletes nothing', function (string $months) {
+    AuditLog::create(logAttributes(['created_at' => now()->subYears(5)]));
+
+    $this->artisan('audit:prune', ['--months' => $months])
+        ->expectsOutputToContain('Nothing was deleted')
+        ->assertFailed();
+
+    $this->assertDatabaseCount('audit_logs', 1);
+})->with(['0', '-1', 'abc', '1.5', '']);
+
+class TenantAuditLog extends AuditLog
+{
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', fn ($query) => $query->where('user_level', auth()->user()?->role));
+    }
+}
+
+test('it warns about entries hidden by a global scope and keeps them', function () {
+    config(['audit.model' => TenantAuditLog::class]);
+    AuditLog::create(logAttributes(['user_level' => 'tenant-1', 'created_at' => now()->subYear()]));
+
+    $this->artisan('audit:prune')
+        ->expectsOutputToContain('1 expired audit log(s) are hidden by a global scope')
+        ->assertSuccessful();
+
+    $this->assertDatabaseCount('audit_logs', 1);
+});
+
+test('ignore-scopes prunes entries hidden by a global scope', function () {
+    config(['audit.model' => TenantAuditLog::class]);
+    AuditLog::create(logAttributes(['user_level' => 'tenant-1', 'created_at' => now()->subYear()]));
+    AuditLog::create(logAttributes(['user_level' => 'tenant-1', 'created_at' => now()]));
+
+    $this->artisan('audit:prune', ['--ignore-scopes' => true])->assertSuccessful();
+
+    $this->assertDatabaseCount('audit_logs', 1);
+});

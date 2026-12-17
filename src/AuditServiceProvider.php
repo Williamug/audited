@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 use Williamug\Audited\AuditManager;
 use Williamug\Audited\Console\Commands\InstallAudit;
 use Williamug\Audited\Console\Commands\PruneAuditLogs;
+use Williamug\Audited\Console\Commands\RedactEncryptedAuditValues;
 use Williamug\Audited\Listeners\LogAuthEvents;
 use Williamug\Audited\Livewire\AuditLogTable;
 use Williamug\Audited\Livewire\AuditTimeline;
@@ -56,6 +57,7 @@ class AuditServiceProvider extends ServiceProvider
             $this->commands([
                 InstallAudit::class,
                 PruneAuditLogs::class,
+                RedactEncryptedAuditValues::class,
             ]);
         }
     }

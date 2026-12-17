@@ -136,6 +136,8 @@ class InstallAudit extends Command
 
         if (File::isDirectory($destination)) {
             $this->line('  <fg=yellow>~</> Vue components already published — skipped.');
+            // Default to "no": this may be an Inertia app that never needed the API.
+            $this->offerApiRoutes(default: false);
             return;
         }
 
@@ -147,9 +149,23 @@ class InstallAudit extends Command
         $this->callSilently('vendor:publish', ['--tag' => 'audited-vue']);
         $this->line('  <fg=green>✓</> Vue components published to resources/js/vendor/audited/');
 
-        if ($this->confirm('Enable the built-in JSON API routes (AUDIT_API_ROUTES=true)?', true)) {
+        $this->offerApiRoutes(default: true);
+    }
+
+    private function offerApiRoutes(bool $default): void
+    {
+        if (config('audit.api_routes')) {
+            $this->line('  <fg=green>✓</> JSON API routes are already enabled.');
+            return;
+        }
+
+        if ($this->confirm('Enable the built-in JSON API routes (AUDIT_API_ROUTES=true)?', $default)) {
             $this->writeEnvValue('AUDIT_API_ROUTES', 'true');
             $this->line('  <fg=green>✓</> AUDIT_API_ROUTES=true written to .env');
+
+            if (! config('audit.gate')) {
+                $this->warn('  Any signed-in user can now read every audit log. Set AUDIT_GATE in .env to restrict access (see README).');
+            }
         } else {
             $this->line('  You can enable them later by adding <fg=yellow>AUDIT_API_ROUTES=true</> to .env.');
         }

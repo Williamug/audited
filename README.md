@@ -33,6 +33,7 @@ A simple, robust audit logging package for Laravel applications. Drop one trait 
   - [Query Scopes](#query-scopes)
   - [Subject Relationship](#subject-relationship)
 - [Audit Trail Viewer](#audit-trail-viewer)
+  - [Restricting access](#restricting-access)
   - [Global Audit Log Table](#global-audit-log-table)
   - [Per-model Timeline](#per-model-timeline)
   - [Tailwind CSS setup](#tailwind-css-setup)
@@ -161,6 +162,10 @@ return [
     // When true, exceptions thrown during a log write are swallowed and sent
     // to Laravel's logger instead of bubbling up to the caller.
     'silent_failures' => env('AUDIT_SILENT_FAILURES', false),
+
+    // Gate ability required to read logs through the JSON API or the Livewire
+    // log table. Null means no check — see "Restricting access".
+    'gate' => env('AUDIT_GATE'),
 
 ];
 ```
@@ -763,6 +768,28 @@ The package ships with two ready-made viewer components:
 
 ---
 
+### Restricting access
+
+By default the JSON API only checks `api_middleware` (`web` and `auth`), so **any signed-in user can read every log entry**, and the Livewire log table can be used by anyone who can open the page it is on. Restrict both by naming a Gate ability:
+
+```env
+AUDIT_GATE=viewAuditLogs
+```
+
+```php
+// app/Providers/AppServiceProvider.php
+use Illuminate\Support\Facades\Gate;
+
+public function boot(): void
+{
+    Gate::define('viewAuditLogs', fn ($user) => $user->is_admin);
+}
+```
+
+If you name an ability but never define it, everyone is denied. The Gate does not cover the per-model timeline components or controllers using `ServesAuditLogs`; authorize those pages as you would any other.
+
+---
+
 ### Global Audit Log Table
 
 A full-featured, live-filtered table for an audit log admin page. Drop one tag and it works:
@@ -1073,6 +1100,11 @@ const props = defineProps({
 function onFilterChange(filters) {
   router.get(route('admin.audit'), filters, { preserveState: true, replace: true })
 }
+
+// Required: in props mode the component asks your page to load the next page.
+function onPageChange(url) {
+  router.get(url, {}, { preserveState: true, preserveScroll: true })
+}
 </script>
 
 <template>
@@ -1083,6 +1115,7 @@ function onFilterChange(filters) {
     :all-levels="allLevels"
     :filters="filters"
     @filter-change="onFilterChange"
+    @page-change="onPageChange"
   />
 </template>
 ```
@@ -1092,12 +1125,15 @@ For the timeline in props mode:
 ```vue
 <!-- resources/js/Pages/Invoices/History.vue -->
 <script setup>
+import { router } from '@inertiajs/vue3'
 import AuditTimeline from '@/vendor/audited/AuditTimeline.vue'
 defineProps({ logs: Object })
+
+const onPageChange = (url) => router.get(url, {}, { preserveState: true, preserveScroll: true })
 </script>
 
 <template>
-  <AuditTimeline :logs="logs" :show-values="true" />
+  <AuditTimeline :logs="logs" :show-values="true" @page-change="onPageChange" />
 </template>
 ```
 
@@ -1471,6 +1507,15 @@ php artisan audit:prune --dry-run
 php artisan audit:prune --months=6 --dry-run
 ```
 
+`--months` must be a whole number of 1 or more. Anything else is rejected and nothing is deleted.
+
+**Global scopes:** if your custom model has a global scope, such as the tenant scope shown in [Multitenancy](#multitenancy), the command cannot see entries that scope hides. It warns you and leaves them alone. To prune them too, schedule this yourself:
+
+```bash
+php artisan audit:prune --ignore-scopes --dry-run   # check the count first
+php artisan audit:prune --ignore-scopes
+```
+
 The command is **automatically scheduled quarterly** by the package's service provider. You do not need to add it to your application's schedule.
 
 To disable automatic pruning, set `prune_after_months` to `null` in the config:
@@ -1521,6 +1566,20 @@ Extend the default list of fields that are stripped before writing `old_values` 
     'stripe_secret', // add your own
 ],
 ```
+
+Attributes using one of Laravel's `encrypted` casts are never stored. Their value is replaced with `[encrypted]`, so the log still shows that the field changed.
+
+**Upgrading from a version before 3.2.5:** updating an encrypted attribute used to store its old value in plain text. Upgrading does not clean existing rows. Back up, then run:
+
+```bash
+php artisan audit:redact-encrypted --dry-run
+php artisan audit:redact-encrypted
+
+# Fields decrypted by your own accessor or cast must be named
+php artisan audit:redact-encrypted --field=national_id
+```
+
+Also consider database backups and exports, and rotate any credentials that were exposed.
 
 Per-model exclusions can also be declared with `$auditExclude` on the model (see [Excluding Fields from Logs](#excluding-fields-from-logs)).
 
@@ -1728,6 +1787,12 @@ Invoice::create(['number' => 'INV-001', 'amount' => 5000]);
 
 Queue::assertPushed(WriteAuditLog::class);
 ```
+
+---
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

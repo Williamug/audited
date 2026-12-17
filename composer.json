@@ -29,9 +29,10 @@
     "illuminate/routing": "^10.0|^11.0|^12.0|^13.0"
   },
   "require-dev": {
-    "orchestra/testbench": "^8.0|^9.0",
-    "pestphp/pest": "^2.0|^3.0",
-    "pestphp/pest-plugin-laravel": "^2.0|^3.0"
+    "livewire/livewire": "^3.0|^4.0",
+    "orchestra/testbench": "^8.0|^9.0|^10.0|^11.0",
+    "pestphp/pest": "^2.0|^3.0|^4.0",
+    "pestphp/pest-plugin-laravel": "^2.0|^3.0|^4.0"
   },
   "config": {
     "allow-plugins": {
@@ -62,7 +63,7 @@
     }
   },
   "suggest": {
-    "livewire/livewire": "^3.0|^4.0 — Required for the <livewire:audited::timeline> component with live pagination"
+    "livewire/livewire": "^3.0|^4.0 — Required for the <livewire:audited.log-table> and <livewire:audited.timeline> components"
   },
   "minimum-stability": "stable",
   "prefer-stable": true

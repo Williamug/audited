@@ -86,7 +86,7 @@
           <!-- Error state -->
           <tr v-else-if="fetchError">
             <td colspan="10" class="px-4 py-10 text-center text-sm text-red-500 dark:text-red-400">
-              Failed to load audit logs ({{ fetchError }}). Check that <code>AUDIT_API_ROUTES=true</code> is set.
+              {{ fetchError }}
             </td>
           </tr>
 
@@ -261,6 +261,15 @@
 </template>
 
 <script setup>
+// Badge colours come from PHP, where Tailwind does not look. Listing them here makes Tailwind generate them:
+// bg-blue-100 bg-cyan-100 bg-gray-100 bg-green-100 bg-indigo-100 bg-orange-100
+// bg-purple-100 bg-red-100 bg-red-200 bg-teal-100 bg-yellow-100 dark:bg-blue-900/30
+// dark:bg-cyan-900/30 dark:bg-gray-700 dark:bg-gray-800 dark:bg-green-900/30 dark:bg-indigo-900/30 dark:bg-orange-900/30
+// dark:bg-purple-900/30 dark:bg-red-900/30 dark:bg-red-900/50 dark:bg-teal-900/30 dark:bg-yellow-900/30 dark:text-blue-400
+// dark:text-cyan-400 dark:text-gray-300 dark:text-gray-400 dark:text-green-400 dark:text-indigo-400 dark:text-orange-400
+// dark:text-purple-400 dark:text-red-300 dark:text-red-400 dark:text-teal-400 dark:text-yellow-400 text-blue-700
+// text-cyan-700 text-gray-600 text-gray-700 text-green-700 text-indigo-700 text-orange-700
+// text-purple-700 text-red-700 text-red-800 text-teal-700 text-yellow-700
 import { ref, computed, watch, onMounted } from 'vue'
 
 const props = defineProps({
@@ -269,7 +278,8 @@ const props = defineProps({
   allActions: { type: Array,   default: () => [] },
   allModules: { type: Array,   default: () => [] },
   allLevels:  { type: Array,   default: () => [] },
-  filters:    { type: Object,  default: () => ({}) },
+  // PHP sends an empty filter set as [], so Array is accepted too.
+  filters:    { type: [Object, Array], default: () => ({}) },
 
   // --- Self-fetch mode (leave logs null, component fetches from endpoint) ---
   endpoint:   { type: String,  default: '/audited/api/logs' },
@@ -350,6 +360,15 @@ function clearFilters() {
   selectedLevel.value = selectedPlatform.value = dateFrom.value = dateTo.value = ''
 }
 
+function describeStatus(status) {
+  if (status === 401 || status === 419) return 'Your session has ended. Sign in and reload the page.'
+  if (status === 403) return 'You do not have permission to view audit logs.'
+  if (status === 404) {
+    return `No audit API found at ${props.endpoint}. Set AUDIT_API_ROUTES=true, run "php artisan optimize:clear", and check that the endpoint prop matches api_prefix in config/audit.php.`
+  }
+  return `Failed to load audit logs (HTTP ${status}).`
+}
+
 // ── Self-fetch ────────────────────────────────────────────────────────────────
 
 async function doFetch(page = 1) {
@@ -361,7 +380,8 @@ async function doFetch(page = 1) {
       headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
       credentials: 'same-origin',
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) throw new Error(describeStatus(res.status))
+    if (!res.headers.get('content-type')?.includes('json')) throw new Error(describeStatus(404))
     const data = await res.json()
     fetchedData.value    = data.logs
     fetchedActions.value = data.allActions ?? []

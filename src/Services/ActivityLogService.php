@@ -2,6 +2,8 @@
 
 namespace Williamug\Audited\Services;
 
+use Illuminate\Contracts\Database\Eloquent\Castable;
+use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Request;
 use Williamug\Audited\Contracts\Causer;
@@ -10,6 +12,9 @@ use Williamug\Audited\Jobs\WriteAuditLog;
 
 class ActivityLogService
 {
+    /** Stored in place of any value held in an encrypted attribute. */
+    public const ENCRYPTED_MARKER = '[encrypted]';
+
     /**
      * Record an activity in the audit log.
      *
@@ -88,7 +93,7 @@ class ActivityLogService
             $module,
             'Created ' . self::resolveLabel($model),
             null,
-            self::sanitize(self::filterExcluded($model, $model->getAttributes())),
+            self::prepareValues($model, $model->getAttributes()),
             subject: $model,
         );
     }
@@ -114,14 +119,14 @@ class ActivityLogService
             return;
         }
 
-        $old = array_intersect_key($model->getOriginal(), $dirty);
+        $old = self::originalValues($model, array_keys($dirty));
 
         self::log(
             AuditAction::Update,
             $module,
             'Updated ' . self::resolveLabel($model),
-            self::sanitize(self::filterExcluded($model, $old)),
-            self::sanitize(self::filterExcluded($model, $dirty)),
+            self::prepareValues($model, $old),
+            self::prepareValues($model, $dirty),
             subject: $model,
         );
     }
@@ -141,7 +146,7 @@ class ActivityLogService
             AuditAction::Delete,
             $module,
             'Deleted ' . self::resolveLabel($model),
-            self::sanitize(self::filterExcluded($model, $model->getAttributes())),
+            self::prepareValues($model, $model->getAttributes()),
             null,
             subject: $model,
         );
@@ -161,7 +166,7 @@ class ActivityLogService
             $module,
             'Restored ' . self::resolveLabel($model),
             null,
-            self::sanitize(self::filterExcluded($model, $model->getAttributes())),
+            self::prepareValues($model, $model->getAttributes()),
             subject: $model,
         );
     }
@@ -179,7 +184,7 @@ class ActivityLogService
             AuditAction::ForceDelete,
             $module,
             'Permanently deleted ' . self::resolveLabel($model),
-            self::sanitize(self::filterExcluded($model, $model->getAttributes())),
+            self::prepareValues($model, $model->getAttributes()),
             null,
             subject: $model,
         );
@@ -295,11 +300,107 @@ class ActivityLogService
      */
     private static function filterExcluded(Model $model, array $values): array
     {
-        if (! property_exists($model, 'auditExclude')) {
-            return $values;
+        return array_diff_key($values, array_flip(self::modelList($model, 'auditExclude')));
+    }
+
+    /**
+     * Read a list declared on the model (e.g. $auditExclude) whatever its
+     * visibility. A plain property read from here would hit Eloquent's __get()
+     * and return null for protected properties.
+     *
+     * @return array<int,string>
+     */
+    private static function modelList(Model $model, string $property): array
+    {
+        if (! property_exists($model, $property)) {
+            return [];
         }
 
-        return array_diff_key($values, array_flip($model->auditExclude));
+        return (fn () => $this->{$property} ?? [])->call($model);
+    }
+
+    /**
+     * Apply every storage rule to a set of model attributes.
+     *
+     * @param  array<string,mixed> $values
+     * @return array<string,mixed>
+     */
+    private static function prepareValues(Model $model, array $values): array
+    {
+        return self::sanitize(self::redactEncrypted($model, self::filterExcluded($model, $values)));
+    }
+
+    /**
+     * Read the pre-change values of the given attributes.
+     *
+     * getOriginal() runs accessors and custom casts, which may decrypt or
+     * otherwise expose a value. Those attributes are read raw instead, which is
+     * also the form in which the new value is recorded.
+     *
+     * @param  array<int,string>   $keys
+     * @return array<string,mixed>
+     */
+    private static function originalValues(Model $model, array $keys): array
+    {
+        $raw    = array_intersect_key($model->getRawOriginal(), array_flip($keys));
+        $values = [];
+
+        foreach ($raw as $key => $value) {
+            $values[$key] = self::isTransformedOnRead($model, $key) || self::isEncrypted($model, $key)
+                ? $value
+                : $model->getOriginal($key);
+        }
+
+        return $values;
+    }
+
+    private static function isTransformedOnRead(Model $model, string $key): bool
+    {
+        if ($model->hasGetMutator($key) || $model->hasAttributeGetMutator($key)) {
+            return true;
+        }
+
+        $cast = self::castClass($model, $key);
+
+        return is_subclass_of($cast, CastsAttributes::class) || is_subclass_of($cast, Castable::class);
+    }
+
+    /**
+     * Whether the attribute uses one of Laravel's encrypted casts.
+     */
+    public static function isEncrypted(Model $model, string $key): bool
+    {
+        $cast = self::castClass($model, $key);
+
+        return strtolower($cast) === 'encrypted' || str_starts_with(class_basename($cast), 'AsEncrypted');
+    }
+
+    /**
+     * The attribute's cast without its arguments ('encrypted:array' → 'encrypted').
+     */
+    private static function castClass(Model $model, string $key): string
+    {
+        $cast = $model->getCasts()[$key] ?? '';
+
+        return is_string($cast) ? explode(':', $cast, 2)[0] : '';
+    }
+
+    /**
+     * Replace encrypted attributes with a marker, so the log shows that the
+     * field changed without holding its value. Null is kept as null.
+     *
+     * @param  array<string,mixed> $values
+     * @return array<string,mixed>
+     */
+    private static function redactEncrypted(Model $model, array $values): array
+    {
+        foreach ($values as $key => $value) {
+            if ($value !== null && self::isEncrypted($model, $key)) {
+                $values[$key] = self::ENCRYPTED_MARKER;
+            }
+        }
+
+        return $values;
     }
 
     /**
@@ -471,10 +572,6 @@ class ActivityLogService
      */
     private static function shouldAuditRelationship(Model $model, string $relationName): bool
     {
-        if (! property_exists($model, 'auditRelationships')) {
-            return false;
-        }
-
-        return in_array($relationName, $model->auditRelationships, true);
+        return in_array($relationName, self::modelList($model, 'auditRelationships'), true);
     }
 }

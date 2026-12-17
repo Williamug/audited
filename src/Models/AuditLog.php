@@ -28,6 +28,14 @@ class AuditLog extends Model
   }
 
   /**
+   * Laravel 10 does not call casts(), so merge it in here for every version.
+   */
+  public function getCasts()
+  {
+    return array_merge($this->casts(), parent::getCasts());
+  }
+
+  /**
    * Extra columns to merge into every log entry written by ActivityLogService.
    *
    * Override this in your custom model to stamp tenant, branch, or any other

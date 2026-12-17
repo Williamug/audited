@@ -1,11 +1,13 @@
 <?php
 
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Williamug\Audited\Enums\AuditAction;
 use Williamug\Audited\Http\Controllers\AuditLogApiController;
 use Williamug\Audited\Models\AuditLog;
 use Williamug\Audited\Services\ActivityLogService;
 use Williamug\Audited\Tests\Fixtures\TestProduct;
+use Williamug\Audited\Tests\Fixtures\TestUser;
 
 // Register the API routes for every test in this file
 // (normally they are only registered when audit.api_routes = true)
@@ -139,4 +141,32 @@ test('index returns empty data when no logs exist', function () {
 
     $response->assertOk()
         ->assertJsonPath('logs.total', 0);
+});
+
+test('an invalid perPage falls back to the default', function (string $value) {
+    ActivityLogService::log(AuditAction::Create, 'Products', 'Created widget');
+
+    $this->getJson("/audited/api/logs?perPage={$value}")->assertOk()->assertJsonPath('logs.per_page', 15);
+    $this->getJson("/audited/api/timeline?perPage={$value}")->assertOk()->assertJsonPath('logs.per_page', 10);
+})->with(['-1', '0', 'abc']);
+
+test('API enforces the configured gate on both endpoints', function () {
+    config(['audit.gate' => 'viewAuditLogs']);
+    Gate::define('viewAuditLogs', fn ($user) => $user->role === 'admin');
+
+    $member = TestUser::create(['name' => 'M', 'email' => 'm@example.com', 'password' => 'x', 'role' => 'member']);
+    $admin  = TestUser::create(['name' => 'A', 'email' => 'a@example.com', 'password' => 'x', 'role' => 'admin']);
+
+    foreach (['logs', 'timeline'] as $endpoint) {
+        $this->actingAs($member)->getJson("/audited/api/{$endpoint}")->assertForbidden();
+        $this->actingAs($admin)->getJson("/audited/api/{$endpoint}")->assertOk();
+    }
+});
+
+test('a configured gate that is never defined denies access', function () {
+    config(['audit.gate' => 'neverDefined']);
+
+    $user = TestUser::create(['name' => 'M', 'email' => 'm@example.com', 'password' => 'x']);
+
+    $this->actingAs($user)->getJson('/audited/api/logs')->assertForbidden();
 });

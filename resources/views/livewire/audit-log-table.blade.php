@@ -225,7 +225,7 @@
                                                 @foreach($log->tags as $key => $value)
                                                     <div class="flex gap-2">
                                                         <dt class="shrink-0 font-mono text-xs text-gray-500 dark:text-gray-400">{{ $key }}</dt>
-                                                        <dd class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ $value }}</dd>
+                                                        <dd class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ \Williamug\Audited\Support\ValueFormatter::format($value) }}</dd>
                                                     </div>
                                                 @endforeach
                                             </dl>
@@ -249,8 +249,8 @@
                                                         @foreach(array_unique(array_merge(array_keys($log->old_values ?? []), array_keys($log->new_values ?? []))) as $field)
                                                             <tr>
                                                                 <td class="audited-values-diff-field px-3 py-1.5 font-mono text-gray-600 dark:text-gray-400">{{ $field }}</td>
-                                                                <td class="audited-values-diff-before px-3 py-1.5 text-red-600 dark:text-red-400">{{ $log->old_values[$field] ?? '—' }}</td>
-                                                                <td class="audited-values-diff-after px-3 py-1.5 text-green-600 dark:text-green-400">{{ $log->new_values[$field] ?? '—' }}</td>
+                                                                <td class="audited-values-diff-before px-3 py-1.5 text-red-600 dark:text-red-400">{{ \Williamug\Audited\Support\ValueFormatter::format($log->old_values[$field] ?? null) }}</td>
+                                                                <td class="audited-values-diff-after px-3 py-1.5 text-green-600 dark:text-green-400">{{ \Williamug\Audited\Support\ValueFormatter::format($log->new_values[$field] ?? null) }}</td>
                                                             </tr>
                                                         @endforeach
                                                     </tbody>
@@ -286,3 +286,14 @@
     @endif
 
 </div>
+{{--
+    Badge colours come from PHP, where Tailwind does not look. Listing them here makes Tailwind generate them:
+    bg-blue-100 bg-cyan-100 bg-gray-100 bg-green-100 bg-indigo-100 bg-orange-100
+    bg-purple-100 bg-red-100 bg-red-200 bg-teal-100 bg-yellow-100 dark:bg-blue-900/30
+    dark:bg-cyan-900/30 dark:bg-gray-700 dark:bg-gray-800 dark:bg-green-900/30 dark:bg-indigo-900/30 dark:bg-orange-900/30
+    dark:bg-purple-900/30 dark:bg-red-900/30 dark:bg-red-900/50 dark:bg-teal-900/30 dark:bg-yellow-900/30 dark:text-blue-400
+    dark:text-cyan-400 dark:text-gray-300 dark:text-gray-400 dark:text-green-400 dark:text-indigo-400 dark:text-orange-400
+    dark:text-purple-400 dark:text-red-300 dark:text-red-400 dark:text-teal-400 dark:text-yellow-400 text-blue-700
+    text-cyan-700 text-gray-600 text-gray-700 text-green-700 text-indigo-700 text-orange-700
+    text-purple-700 text-red-700 text-red-800 text-teal-700 text-yellow-700
+--}}

@@ -1,5 +1,22 @@
 # Changelog
 
+## v3.3.0
+
+### Added
+
+- A ready-made audit log page at `/audited`. Outside the local environment it stays closed until you define a `viewAuditLogs` gate.
+- `<audited-log-table>` and `<audited-timeline>` tags for Blade, Vue, React and Svelte, with no npm or Tailwind setup. Add `@auditedScripts` to your layout.
+- `$model->auditTimelineUrl()` creates a signed, expiring link to one record's history, tied to the current user.
+- TypeScript types for React: `php artisan vendor:publish --tag=audited-react-types`.
+
+### Changed
+
+- A gate named `viewAuditLogs` is now used automatically, including for the JSON API and Livewire table. If your application already defines one, those now enforce it. `AUDIT_GATE` is only needed for another name.
+
+### Upgrade notes
+
+- New routes are registered at `/audited` and `/audited/ui/*`. Change `ui_page` and `ui_prefix`, or set `AUDIT_UI=false`, if they clash with yours.
+
 ## v3.2.5
 
 ### Action required

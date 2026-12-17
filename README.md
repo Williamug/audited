@@ -33,12 +33,14 @@ A simple, robust audit logging package for Laravel applications. Drop one trait 
   - [Query Scopes](#query-scopes)
   - [Subject Relationship](#subject-relationship)
 - [Audit Trail Viewer](#audit-trail-viewer)
+  - [The audit log page](#the-audit-log-page)
   - [Restricting access](#restricting-access)
   - [Global Audit Log Table](#global-audit-log-table)
   - [Per-model Timeline](#per-model-timeline)
   - [Tailwind CSS setup](#tailwind-css-setup)
   - [Customising styles with CSS](#customising-styles-with-css)
   - [Publishing and fully overriding the views](#publishing-and-fully-overriding-the-views)
+- [One tag for any frontend](#one-tag-for-any-frontend)
 - [Vue and Inertia](#vue-and-inertia)
   - [Self-fetch mode](#self-fetch-mode-standalone-vue--spa)
   - [Props / Inertia mode](#props--inertia-mode)
@@ -164,9 +166,17 @@ return [
     // to Laravel's logger instead of bubbling up to the caller.
     'silent_failures' => env('AUDIT_SILENT_FAILURES', false),
 
-    // Gate ability required to read logs through the JSON API or the Livewire
-    // log table. Null means no check — see "Restricting access".
+    // Only needed if your Gate ability is not called 'viewAuditLogs'.
+    // See "Restricting access".
     'gate' => env('AUDIT_GATE'),
+
+    // The built-in page and the <audited-*> tags.
+    'ui'                 => env('AUDIT_UI', true),
+    'ui_page'            => 'audited',     // path of the page, null to disable it
+    'ui_page_middleware' => ['web'],
+    'ui_prefix'          => 'audited/ui',
+    'ui_middleware'      => ['web'],
+    'ui_link_minutes'    => 120,           // how long a timeline link stays valid
 
 ];
 ```
@@ -776,13 +786,13 @@ The package ships with two ready-made viewer components:
 
 ---
 
+### The audit log page
+
+Open `/audited` in your application. Search, filters, paging and before/after details work with no npm, Tailwind or publishing. Locally it opens straight away; everywhere else it stays closed until you decide who may see it, as described next.
+
 ### Restricting access
 
-By default the JSON API only checks `api_middleware` (`web` and `auth`), so **any signed-in user can read every log entry**, and the Livewire log table can be used by anyone who can open the page it is on. Restrict both by naming a Gate ability:
-
-```env
-AUDIT_GATE=viewAuditLogs
-```
+Nobody is given access automatically. You decide who may read the logs by defining one gate:
 
 ```php
 // app/Providers/AppServiceProvider.php
@@ -794,7 +804,28 @@ public function boot(): void
 }
 ```
 
-If you name an ability but never define it, everyone is denied. The Gate does not cover the per-model timeline components or controllers using `ServesAuditLogs`; authorize those pages as you would any other.
+Return `true` for the people who should have access, using whatever your application already has:
+
+```php
+// A role column
+Gate::define('viewAuditLogs', fn ($user) => in_array($user->role, ['admin', 'auditor']));
+
+// Specific people
+Gate::define('viewAuditLogs', fn ($user) => in_array($user->email, ['jane@example.com']));
+
+// spatie/laravel-permission
+Gate::define('viewAuditLogs', fn ($user) => $user->hasRole('admin'));
+```
+
+To give someone access later, change their role in your application. Nothing in this package needs to change. If your ability has another name, set `AUDIT_GATE=your-ability`.
+
+| | Gate defined | No gate |
+|---|---|---|
+| `/audited` page and `<audited-log-table>` | People the gate allows | Local environment only |
+| JSON API and Livewire table | People the gate allows | **Not restricted by the package** |
+| `<audited-timeline>` | Anyone you give a link to | Anyone you give a link to |
+
+If your administrators sign in through a separate guard, set `'ui_page_middleware' => ['web', 'auth:admin']`. The gate does not cover the Blade and Livewire timelines or controllers using `ServesAuditLogs`; authorize those pages as you would any other.
 
 ---
 
@@ -1019,6 +1050,61 @@ resources/views/vendor/audited/
 
 ---
 
+## One tag for any frontend
+
+`<audited-log-table>` and `<audited-timeline>` work the same in Blade, Vue, React and Svelte. Add the script once to your root Blade layout (`app.blade.php` in Inertia apps):
+
+```blade
+<head>
+    ...
+    @auditedScripts
+</head>
+```
+
+**The full log table** takes no settings. Access follows the `viewAuditLogs` gate:
+
+```html
+<audited-log-table></audited-log-table>
+```
+
+**One record's history** needs a link from your server, so people can only read the records you choose:
+
+```php
+return Inertia::render('Invoices/Show', [
+    'invoice'    => $invoice,
+    'historyUrl' => $invoice->auditTimelineUrl(showValues: true), // omit showValues to hide before/after
+]);
+```
+
+```html
+<!-- Blade -->   <audited-timeline src="{{ $invoice->auditTimelineUrl() }}"></audited-timeline>
+<!-- Vue -->     <component is="audited-timeline" :src="historyUrl" />
+<!-- React -->   <audited-timeline src={historyUrl} />
+<!-- Svelte -->  <audited-timeline src={historyUrl}></audited-timeline>
+```
+
+In Vue, `<audited-timeline :src="historyUrl" />` also works but logs a development warning; `<component is="...">` avoids it.
+
+A link covers one record, expires after two hours, and works only for the user it was created for. A link created on a page with no signed-in user works for anyone who has it until it expires.
+
+**React with TypeScript** needs the tag types once: `php artisan vendor:publish --tag=audited-react-types`.
+
+**Colours** follow your page, including dark mode. Override them with CSS variables:
+
+```css
+audited-timeline, audited-log-table {
+  --audited-text: #1f2937;
+  --audited-muted: #6b7280;
+  --audited-border: #e5e7eb;
+  --audited-accent: #7c3aed;
+  --audited-font: 'Inter', sans-serif;
+}
+```
+
+The tags are designed for pages served by the same Laravel application. The Livewire, Blade and published Vue components below continue to work.
+
+---
+
 ## Vue and Inertia
 
 The package ships two Vue 3 components — `AuditLogTable.vue` and `AuditTimeline.vue` — that mirror the Livewire components exactly. They work in two modes automatically detected at runtime:
@@ -1045,7 +1131,7 @@ Skip this step if you are using Inertia props mode.
 AUDIT_API_ROUTES=true
 ```
 
-> **Set `AUDIT_GATE` as well.** Without it, any signed-in user can read every log entry through these routes. See [Restricting access](#restricting-access).
+> **Define the `viewAuditLogs` gate as well.** Without it, any signed-in user can read every log entry through these routes. See [Restricting access](#restricting-access).
 
 The routes are registered with `['web', 'auth']` middleware by default. Override in `config/audit.php`:
 
@@ -1191,7 +1277,7 @@ Events: `page-change(url)`
 | What you see | Cause and fix |
 |---|---|
 | "Your session has ended" (401 or 419) | The user is not signed in, or `api_middleware` uses a different guard from the page. |
-| "You do not have permission" (403) | The user fails the `AUDIT_GATE` ability, or the ability was never defined. |
+| "You do not have permission" (403) | The user fails your audit gate, or `AUDIT_GATE` names an ability that was never defined. |
 | "No audit API found" (404) | Set `AUDIT_API_ROUTES=true` and run `php artisan optimize:clear`. If you changed `api_prefix`, pass the matching `endpoint` prop. |
 | Pagination does nothing | In props / Inertia mode your page must handle `@page-change`, as shown above. |
 | Badges have no colour, or TypeScript reports TS7016 | Your copies predate v3.2.5. [Republish them](#updating-published-files). |

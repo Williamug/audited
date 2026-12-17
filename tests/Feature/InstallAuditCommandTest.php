@@ -83,3 +83,23 @@ test('install command writeEnvValue appends new key to .env', function () {
         File::delete($envPath);
     }
 });
+
+test('install command offers API routes when Vue components are already published', function () {
+    $components  = resource_path('js/vendor/audited');
+    $packageJson = base_path('package.json');
+    $original    = File::exists($packageJson) ? File::get($packageJson) : null;
+
+    File::ensureDirectoryExists($components);
+    File::put($packageJson, json_encode(['devDependencies' => ['vue' => '^3.0']]));
+
+    try {
+        $this->artisan('audit:install')
+            ->expectsOutputToContain('already published')
+            ->expectsConfirmation('Enable the built-in JSON API routes (AUDIT_API_ROUTES=true)?', 'no')
+            ->assertExitCode(0)
+            ->run();
+    } finally {
+        File::deleteDirectory($components);
+        $original === null ? File::delete($packageJson) : File::put($packageJson, $original);
+    }
+});

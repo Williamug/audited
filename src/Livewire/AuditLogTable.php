@@ -7,6 +7,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Williamug\Audited\Models\AuditLog;
 use Williamug\Audited\Support\AuditAccess;
+use Williamug\Audited\Support\AuditLogQuery;
 
 class AuditLogTable extends Component
 {
@@ -57,23 +58,7 @@ class AuditLogTable extends Component
         /** @var class-string<AuditLog> $modelClass */
         $modelClass = config('audit.model', AuditLog::class);
 
-        $query = $modelClass::query()->latest();
-
-        if ($this->search) {
-            $search = $this->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('user_name', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhere('ip_address', 'like', "%{$search}%");
-            });
-        }
-
-        if ($this->action)   $query->withAction($this->action);
-        if ($this->module)   $query->forModule($this->module);
-        if ($this->level)    $query->where('user_level', $this->level);
-        if ($this->platform) $query->where('platform', $this->platform);
-        if ($this->dateFrom) $query->whereDate('created_at', '>=', $this->dateFrom);
-        if ($this->dateTo)   $query->whereDate('created_at', '<=', $this->dateTo);
+        $query = AuditLogQuery::filtered($this->only(AuditLogQuery::FILTERS));
 
         return view('audited::livewire.audit-log-table', [
             'logs'             => $query->paginate($this->perPage > 0 ? $this->perPage : 15),

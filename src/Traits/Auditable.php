@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Williamug\Audited\Relations\AuditableBelongsToMany;
 use Williamug\Audited\Services\ActivityLogService;
+use Williamug\Audited\Support\TimelineLink;
 
 trait Auditable
 {
@@ -109,6 +110,15 @@ trait Auditable
         $modelClass = config('audit.model');
 
         return $this->morphMany($modelClass, 'subject');
+    }
+
+    /**
+     * Signed link to this record's history, for <audited-timeline src="...">.
+     * It works only for the current user and expires (audit.ui_link_minutes).
+     */
+    public function auditTimelineUrl(bool $showValues = false, int $perPage = 10): string
+    {
+        return TimelineLink::create($this, $showValues, $perPage);
     }
 
     /**

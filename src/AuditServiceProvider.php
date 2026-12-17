@@ -41,6 +41,7 @@ class AuditServiceProvider extends ServiceProvider
         $this->registerViews();
         $this->registerLivewireComponents();
         $this->registerApiRoutes();
+        $this->registerUi();
         $this->registerVueAssets();
     }
 
@@ -129,6 +130,20 @@ class AuditServiceProvider extends ServiceProvider
         }
 
         $this->loadRoutesFrom(__DIR__ . '/../routes/api.php');
+    }
+
+    private function registerUi(): void
+    {
+        // Always defined, so a layout using it still renders when the UI is off.
+        Blade::directive('auditedScripts', fn () => '<?php echo \Williamug\Audited\Support\UiScript::tag(); ?>');
+
+        $this->publishes([
+            __DIR__ . '/../resources/types/audited-react.d.ts' => resource_path('js/types/audited-react.d.ts'),
+        ], 'audited-react-types');
+
+        if (config('audit.ui', true)) {
+            $this->loadRoutesFrom(__DIR__ . '/../routes/ui.php');
+        }
     }
 
     private function registerVueAssets(): void

@@ -4,7 +4,7 @@
 [![tests](https://github.com/Williamug/audited/actions/workflows/tests.yml/badge.svg)](https://github.com/Williamug/audited/actions/workflows/tests.yml)
 [![Total Downloads](https://img.shields.io/packagist/dt/williamug/audited.svg?style=flat-square)](https://packagist.org/packages/williamug/audited)
 
-_Audit logging for Laravel with a ready-made admin UI: Livewire table, Vue/Inertia table, and per-model timeline._
+_Audit logging for Laravel with a ready-made admin page, and tables and timelines that work in Blade, Livewire, Vue, React and Svelte._
 
 A simple, robust audit logging package for Laravel applications. Drop one trait onto a model and every create, update, delete, and many-to-many relationship change is automatically recorded. Authentication events, manual logging, per-model subject relationships, request-level tracing, async queue support, scheduled pruning, and a configurable schema are included out of the box.
 
@@ -33,13 +33,23 @@ A simple, robust audit logging package for Laravel applications. Drop one trait 
   - [Query Scopes](#query-scopes)
   - [Subject Relationship](#subject-relationship)
 - [Audit Trail Viewer](#audit-trail-viewer)
+  - [The audit log page](#the-audit-log-page)
   - [Restricting access](#restricting-access)
   - [Global Audit Log Table](#global-audit-log-table)
   - [Per-model Timeline](#per-model-timeline)
   - [Tailwind CSS setup](#tailwind-css-setup)
   - [Customising styles with CSS](#customising-styles-with-css)
   - [Publishing and fully overriding the views](#publishing-and-fully-overriding-the-views)
-- [Vue and Inertia](#vue-and-inertia)
+- [Frontend Guide](#frontend-guide)
+  - [Blade](#blade)
+  - [Livewire](#livewire)
+  - [Vue](#vue)
+  - [React](#react)
+  - [Svelte](#svelte)
+  - [Timeline links](#timeline-links)
+  - [Matching your design](#matching-your-design)
+  - [Frontend troubleshooting](#frontend-troubleshooting)
+- [Published Vue Components](#vue-and-inertia)
   - [Self-fetch mode](#self-fetch-mode-standalone-vue--spa)
   - [Props / Inertia mode](#props--inertia-mode)
   - [Component props reference](#component-props-reference)
@@ -101,6 +111,10 @@ This publishes `config/audit.php` and copies a timestamped migration into `datab
 ```bash
 php artisan migrate
 ```
+
+### 4. Choose who can read the logs
+
+Define a `viewAuditLogs` gate, then open `/audited`. See [Restricting access](#restricting-access).
 
 That's it. The package is now active. Authentication events are logged automatically and the `audit:prune` command is scheduled quarterly without any further setup.
 
@@ -164,9 +178,24 @@ return [
     // to Laravel's logger instead of bubbling up to the caller.
     'silent_failures' => env('AUDIT_SILENT_FAILURES', false),
 
-    // Gate ability required to read logs through the JSON API or the Livewire
-    // log table. Null means no check — see "Restricting access".
+    // Only needed if your Gate ability is not called 'viewAuditLogs'.
+    // See "Restricting access".
     'gate' => env('AUDIT_GATE'),
+
+    // JSON API for the published Vue components. Off by default.
+    'api_routes'     => env('AUDIT_API_ROUTES', false),
+    'api_prefix'     => 'audited/api',
+    'api_middleware' => ['web', 'auth'],
+
+    // The built-in page and the <audited-*> tags.
+    'ui'                 => env('AUDIT_UI', true),
+    'ui_page'            => 'audited',     // path of the page, null to disable it
+    'ui_page_middleware' => ['web'],
+    'ui_layout'          => null,          // show the page inside your layout component
+    'ui_css'             => ['resources/css/app.css', 'resources/sass/app.scss'],
+    'ui_prefix'          => 'audited/ui',
+    'ui_middleware'      => ['web'],
+    'ui_link_minutes'    => 120,           // how long a timeline link stays valid
 
 ];
 ```
@@ -769,20 +798,43 @@ $log->subject;
 
 ## Audit Trail Viewer
 
-The package ships with two ready-made viewer components:
+There are several ways to show your logs. Start with the first and add others only if you need them:
+
+| You want | Use |
+|---|---|
+| An admin page with no work | [`/audited`](#the-audit-log-page) |
+| A table or timeline inside your own Vue, React, Svelte or Blade pages | [The tags in the Frontend Guide](#frontend-guide) |
+| Livewire components | `<livewire:audited.log-table />`, `<livewire:audited.timeline />` |
+| A timeline without JavaScript | `<x-audited::timeline>` |
+| Vue components you can edit | [Published Vue components](#vue-and-inertia) |
+
+The Blade and Livewire components are described in this section:
 
 - **Global audit log table** — `<livewire:audited.log-table />` — an admin dashboard showing all entries across the entire application, with live search, filters, and expandable detail rows.
 - **Per-model timeline** — `<x-audited::timeline :subject="$model" />` — a scoped history viewer for a single record, shown inline on a show/detail page.
 
 ---
 
+### The audit log page
+
+Open `/audited` in your application. Search, filters, paging and before/after details work with no npm, Tailwind or publishing. Locally it opens straight away; everywhere else it stays closed until you decide who may see it, as described next.
+
+The page loads your application's stylesheet from Vite and follows its colours and dark mode. To show it inside your own layout, with your navigation, name the layout's Blade component:
+
+```php
+// config/audit.php
+'ui_layout' => 'layouts.app',   // <x-layouts.app>
+'ui_layout' => 'layouts::app',  // <x-layouts::app>, Laravel's Livewire starter kit
+'ui_layout' => 'app-layout',    // <x-app-layout>, Laravel Breeze
+```
+
+The layout must be a component that prints `{{ $slot }}`. For layouts built with `@extends`, or for Inertia applications, create your own page and place `<audited-log-table>` on it.
+
+Change the address with `'ui_page' => 'admin/audit'`, or set it to `null` to remove the page.
+
 ### Restricting access
 
-By default the JSON API only checks `api_middleware` (`web` and `auth`), so **any signed-in user can read every log entry**, and the Livewire log table can be used by anyone who can open the page it is on. Restrict both by naming a Gate ability:
-
-```env
-AUDIT_GATE=viewAuditLogs
-```
+Nobody is given access automatically. You decide who may read the logs by defining one gate:
 
 ```php
 // app/Providers/AppServiceProvider.php
@@ -794,7 +846,28 @@ public function boot(): void
 }
 ```
 
-If you name an ability but never define it, everyone is denied. The Gate does not cover the per-model timeline components or controllers using `ServesAuditLogs`; authorize those pages as you would any other.
+Return `true` for the people who should have access, using whatever your application already has:
+
+```php
+// A role column
+Gate::define('viewAuditLogs', fn ($user) => in_array($user->role, ['admin', 'auditor']));
+
+// Specific people
+Gate::define('viewAuditLogs', fn ($user) => in_array($user->email, ['jane@example.com']));
+
+// spatie/laravel-permission
+Gate::define('viewAuditLogs', fn ($user) => $user->hasRole('admin'));
+```
+
+To give someone access later, change their role in your application. Nothing in this package needs to change. If your ability has another name, set `AUDIT_GATE=your-ability`.
+
+| | Gate defined | No gate |
+|---|---|---|
+| `/audited` page and `<audited-log-table>` | People the gate allows | Local environment only |
+| JSON API and Livewire table | People the gate allows | **Not restricted by the package** |
+| `<audited-timeline>` | Anyone you give a link to | Anyone you give a link to |
+
+If your administrators sign in through a separate guard, set `'ui_page_middleware' => ['web', 'auth:admin']`. The gate does not cover the Blade and Livewire timelines or controllers using `ServesAuditLogs`; authorize those pages as you would any other.
 
 ---
 
@@ -1019,7 +1092,243 @@ resources/views/vendor/audited/
 
 ---
 
+## Frontend Guide
+
+Two tags work the same way in Blade, Vue, React and Svelte. They need no npm package, no Tailwind setup and no published files, and they take on your application's fonts and colours.
+
+| Tag | Shows | Who can read it |
+|---|---|---|
+| `<audited-log-table>` | Every log entry, with search, filters, paging and details | People allowed by the [`viewAuditLogs` gate](#restricting-access) |
+| `<audited-timeline>` | One record's history | People you give a [link](#timeline-links) to |
+
+If you only need an admin page, you can skip this section: [`/audited`](#the-audit-log-page) already works.
+
+### Step 1: add the script
+
+Add `@auditedScripts` once, in the `<head>` of your root Blade layout. Inertia applications have one too, usually `resources/views/app.blade.php`.
+
+```blade
+<head>
+    {{-- ... --}}
+    @auditedScripts
+</head>
+```
+
+### Step 2: use the tags
+
+Follow the section for your stack: [Blade](#blade), [Livewire](#livewire), [Vue](#vue), [React](#react) or [Svelte](#svelte).
+
+The Vue, React and Svelte examples assume Inertia and share this controller:
+
+```php
+use App\Models\Invoice;
+use Inertia\Inertia;
+
+class InvoiceController extends Controller
+{
+    public function show(Invoice $invoice)
+    {
+        // Authorize the page as usual. Whoever sees it can read this history.
+        $this->authorize('view', $invoice);
+
+        return Inertia::render('Invoices/Show', [
+            'invoice'    => $invoice,
+            'historyUrl' => $invoice->auditTimelineUrl(showValues: true),
+        ]);
+    }
+}
+```
+
+`Invoice` must use the `Auditable` trait, which provides `auditTimelineUrl()`.
+
+### Blade
+
+```blade
+{{-- resources/views/invoices/show.blade.php --}}
+<h2>History</h2>
+<audited-timeline src="{{ $invoice->auditTimelineUrl(showValues: true) }}"></audited-timeline>
+```
+
+```blade
+{{-- resources/views/admin/audit.blade.php --}}
+<h1>Audit log</h1>
+<audited-log-table></audited-log-table>
+```
+
+Prefer plain server-rendered HTML with no JavaScript? Use [`<x-audited::timeline>`](#per-model-timeline) instead.
+
+### Livewire
+
+Both tags work inside Livewire views. Add `wire:ignore` so Livewire leaves them alone when it updates the page:
+
+```blade
+<div wire:ignore>
+    <audited-log-table></audited-log-table>
+</div>
+```
+
+The package also has its own Livewire components, [`<livewire:audited.log-table />`](#global-audit-log-table) and [`<livewire:audited.timeline />`](#livewire-component-live-pagination). Those use Tailwind classes, so they need the [Tailwind setup](#tailwind-css-setup).
+
+### Vue
+
+```vue
+<!-- resources/js/pages/Invoices/Show.vue -->
+<script setup>
+defineProps({ invoice: Object, historyUrl: String })
+</script>
+
+<template>
+  <h2>History</h2>
+  <component is="audited-timeline" :src="historyUrl" />
+</template>
+```
+
+```vue
+<!-- resources/js/pages/Admin/Audit.vue -->
+<template>
+  <h1>Audit log</h1>
+  <component is="audited-log-table" />
+</template>
+```
+
+`<component is="...">` tells Vue this is a browser tag. Writing `<audited-timeline :src="historyUrl" />` also works, but Vue logs a warning during development.
+
+The older [published Vue components](#vue-and-inertia) still work. Choose them only if you want to edit the component source yourself.
+
+### React
+
+```jsx
+// resources/js/pages/Invoices/Show.jsx
+export default function Show({ invoice, historyUrl }) {
+  return (
+    <>
+      <h2>History</h2>
+      <audited-timeline src={historyUrl} />
+    </>
+  )
+}
+```
+
+```jsx
+// resources/js/pages/Admin/Audit.jsx
+export default function Audit() {
+  return (
+    <>
+      <h1>Audit log</h1>
+      <audited-log-table />
+    </>
+  )
+}
+```
+
+**TypeScript:** publish the tag types once, or TypeScript reports `Property 'audited-timeline' does not exist on type 'JSX.IntrinsicElements'`:
+
+```bash
+php artisan vendor:publish --tag=audited-react-types
+```
+
+This creates `resources/js/types/audited-react.d.ts`. Make sure your `tsconfig.json` includes that folder; Laravel's starter kits already do.
+
+### Svelte
+
+```svelte
+<!-- resources/js/pages/Invoices/Show.svelte -->
+<script>
+  let { invoice, historyUrl } = $props()
+</script>
+
+<h2>History</h2>
+<audited-timeline src={historyUrl}></audited-timeline>
+```
+
+```svelte
+<!-- resources/js/pages/Admin/Audit.svelte -->
+<h1>Audit log</h1>
+<audited-log-table></audited-log-table>
+```
+
+In Svelte 4, replace the `$props()` line with `export let invoice, historyUrl`.
+
+### Timeline links
+
+```php
+$invoice->auditTimelineUrl();                  // what happened, when and by whom
+$invoice->auditTimelineUrl(showValues: true);  // also the before and after values
+$invoice->auditTimelineUrl(perPage: 25);       // entries loaded at a time, up to 100
+```
+
+A link:
+
+- covers one record and cannot be edited to show another, or to reveal values
+- works only for the user who was signed in when it was created
+- expires after two hours (`ui_link_minutes`), after which the timeline asks the reader to reload the page
+- never includes IP addresses, user agents or URLs
+
+Both tags leave `updated_at` out of the before and after values, because it changes on every save. It is still stored in the log.
+
+If nobody is signed in when the link is created, anyone who has it can use it until it expires. Create links while rendering the page instead of storing them. When `src` changes, the timeline loads the new record by itself.
+
+### Matching your design
+
+The tags inherit your page's font, text colour and background, and look for the colours and corner radius your application already defines:
+
+| Setting | Read from, in order | If none is found |
+|---|---|---|
+| Borders | `--audited-border`, `--border`, `--color-border`, `--bs-border-color` | A soft tint of your text colour |
+| Secondary text | `--audited-muted`, `--muted-foreground`, `--color-muted-foreground`, `--bs-secondary-color` | A softer version of your text colour |
+| Focus and hover | `--audited-accent`, `--primary`, `--color-primary`, `--color-accent`, `--bs-primary`, `--primary-600` | Your text colour |
+| Corner radius | `--audited-radius`, `--radius`, `--radius-field`, `--bs-border-radius` | `6px` |
+
+That covers Laravel's starter kits, shadcn, Flux, DaisyUI, Bootstrap and most Tailwind themes. Dark mode is followed live, whether you switch it with a class, a `data-theme` attribute or the system setting.
+
+**Change a value** by setting the `--audited-*` variable:
+
+```css
+:root {
+  --audited-border: #e5e7eb;
+  --audited-muted: #6b7280;
+  --audited-accent: #7c3aed;
+  --audited-radius: 4px;
+}
+
+/* These two go on the tags themselves */
+audited-timeline, audited-log-table {
+  --audited-text: #1f2937;
+  --audited-font-size: 15px;
+}
+```
+
+**Style individual pieces** with `::part()`:
+
+```css
+audited-log-table::part(control) { background: #f9fafb; }     /* search, menus and dates */
+audited-log-table::part(button)  { font-weight: 600; }
+audited-log-table::part(heading) { text-transform: uppercase; }
+audited-log-table::part(cell)    { padding-block: 12px; }
+audited-log-table::part(badge)   { border-radius: 999px; }    /* Create, Update… */
+audited-timeline::part(entry)    { padding-bottom: 32px; }
+```
+
+The parts are `control`, `button`, `badge`, `table`, `heading`, `cell` and `entry`. Ordinary selectors and Tailwind classes cannot reach inside the tags, which is also why your styles never break them.
+
+### Frontend troubleshooting
+
+| What you see | What to do |
+|---|---|
+| Nothing appears | Check that `@auditedScripts` is in the layout and that `/audited/ui/audited.js` loads. If it does not, check that `AUDIT_UI` is not `false` and run `php artisan optimize:clear`. |
+| "You do not have permission to view audit logs." | The signed-in user fails the gate, or no gate is defined outside the local environment. See [Restricting access](#restricting-access). |
+| "This history link has expired." | The link is over two hours old, or belongs to another user. Reload the page. |
+| "Your session has ended." | Sign in again. |
+| Administrators are refused although the gate allows them | They use a separate guard. Set `'ui_page_middleware' => ['web', 'auth:admin']`. |
+| Colours do not match | Your theme uses other variable names. Set the `--audited-*` variables above. |
+
+The tags are made for pages served by the same Laravel application. Frontends hosted on another domain are not supported.
+
+---
+
 ## Vue and Inertia
+
+> **New projects:** the [tags in the Frontend Guide](#vue) are simpler, with no publishing or Tailwind. Use the published components below if you want to edit the component source.
 
 The package ships two Vue 3 components — `AuditLogTable.vue` and `AuditTimeline.vue` — that mirror the Livewire components exactly. They work in two modes automatically detected at runtime:
 
@@ -1045,7 +1354,7 @@ Skip this step if you are using Inertia props mode.
 AUDIT_API_ROUTES=true
 ```
 
-> **Set `AUDIT_GATE` as well.** Without it, any signed-in user can read every log entry through these routes. See [Restricting access](#restricting-access).
+> **Define the `viewAuditLogs` gate as well.** Without it, any signed-in user can read every log entry through these routes. See [Restricting access](#restricting-access).
 
 The routes are registered with `['web', 'auth']` middleware by default. Override in `config/audit.php`:
 
@@ -1191,7 +1500,7 @@ Events: `page-change(url)`
 | What you see | Cause and fix |
 |---|---|
 | "Your session has ended" (401 or 419) | The user is not signed in, or `api_middleware` uses a different guard from the page. |
-| "You do not have permission" (403) | The user fails the `AUDIT_GATE` ability, or the ability was never defined. |
+| "You do not have permission" (403) | The user fails your audit gate, or `AUDIT_GATE` names an ability that was never defined. |
 | "No audit API found" (404) | Set `AUDIT_API_ROUTES=true` and run `php artisan optimize:clear`. If you changed `api_prefix`, pass the matching `endpoint` prop. |
 | Pagination does nothing | In props / Inertia mode your page must handle `@page-change`, as shown above. |
 | Badges have no colour, or TypeScript reports TS7016 | Your copies predate v3.2.5. [Republish them](#updating-published-files). |

@@ -4,6 +4,7 @@ namespace Williamug\Audited\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
+use Williamug\Audited\Support\AuditAccess;
 
 class InstallAudit extends Command
 {
@@ -163,8 +164,8 @@ class InstallAudit extends Command
             $this->writeEnvValue('AUDIT_API_ROUTES', 'true');
             $this->line('  <fg=green>✓</> AUDIT_API_ROUTES=true written to .env');
 
-            if (! config('audit.gate')) {
-                $this->warn('  Any signed-in user can now read every audit log. Set AUDIT_GATE in .env to restrict access (see README).');
+            if (! AuditAccess::ability()) {
+                $this->warn('  Any signed-in user can now read every audit log. Define a viewAuditLogs gate to restrict access (see README).');
             }
         } else {
             $this->line('  You can enable them later by adding <fg=yellow>AUDIT_API_ROUTES=true</> to .env.');
@@ -219,5 +220,6 @@ class InstallAudit extends Command
         }
 
         $this->line('  5. Optionally log manual events: <fg=yellow>Audited::log(\'action\', \'Module\', \'Description\')</>');
+        $this->line('  6. Define a <fg=yellow>viewAuditLogs</> gate to choose who can open <fg=yellow>/' . (config('audit.ui_page') ?: 'audited') . '</> (see README).');
     }
 }

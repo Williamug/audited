@@ -170,3 +170,11 @@ test('a configured gate that is never defined denies access', function () {
 
     $this->actingAs($user)->getJson('/audited/api/logs')->assertForbidden();
 });
+
+test('API uses the viewAuditLogs gate without any configuration', function () {
+    Gate::define('viewAuditLogs', fn ($user) => false);
+
+    $user = TestUser::create(['name' => 'M', 'email' => 'm@example.com', 'password' => 'x']);
+
+    $this->actingAs($user)->getJson('/audited/api/logs')->assertForbidden();
+});

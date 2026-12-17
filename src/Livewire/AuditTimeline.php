@@ -4,6 +4,7 @@ namespace Williamug\Audited\Livewire;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Williamug\Audited\Models\AuditLog;
@@ -12,9 +13,18 @@ class AuditTimeline extends Component
 {
     use WithPagination;
 
+    // Locked: these are chosen by the page author. Without this the browser could
+    // point the component at another record or reveal hidden values.
+    #[Locked]
     public string $subjectType;
+
+    #[Locked]
     public int|string $subjectId;
+
+    #[Locked]
     public int $perPage = 10;
+
+    #[Locked]
     public bool $showValues = false;
 
     public function mount(Model $subject, int $perPage = 10, bool $showValues = false): void
@@ -30,10 +40,16 @@ class AuditTimeline extends Component
         /** @var class-string<AuditLog> $modelClass */
         $modelClass = config('audit.model', AuditLog::class);
 
-        $subject = (new $this->subjectType)->find($this->subjectId);
+        // Query by the stored reference rather than loading the subject, so the
+        // history stays readable after the record itself is deleted.
+        $logs = $modelClass::query()
+            ->where('subject_type', $this->subjectType)
+            ->where('subject_id', $this->subjectId)
+            ->latest()
+            ->paginate($this->perPage);
 
         return view('audited::livewire.audit-timeline', [
-            'logs'       => $modelClass::forSubject($subject)->latest()->paginate($this->perPage),
+            'logs'       => $logs,
             'showValues' => $this->showValues,
         ]);
     }

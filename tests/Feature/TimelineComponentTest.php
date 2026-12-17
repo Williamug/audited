@@ -145,3 +145,17 @@ test('action badge color accessor returns fallback for unknown actions', functio
 
     expect($log->action_badge_color)->toContain('bg-gray-100');
 });
+
+test('timeline renders array values such as pivot changes', function () {
+    $product = TestProduct::create(['name' => 'Widget', 'price' => 100]);
+
+    ActivityLogService::log(
+        AuditAction::Update, 'Products', 'Tagged',
+        oldValues: ['tags' => [1, 2]], newValues: ['tags' => ['a' => 'é/b']],
+        subject: $product,
+    );
+
+    expect(html_entity_decode(renderTimeline($product, ['showValues' => true])))
+        ->toContain('[1,2]')
+        ->toContain('{"a":"é/b"}');
+});

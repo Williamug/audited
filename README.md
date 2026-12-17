@@ -4,7 +4,7 @@
 [![tests](https://github.com/Williamug/audited/actions/workflows/tests.yml/badge.svg)](https://github.com/Williamug/audited/actions/workflows/tests.yml)
 [![Total Downloads](https://img.shields.io/packagist/dt/williamug/audited.svg?style=flat-square)](https://packagist.org/packages/williamug/audited)
 
-_"The only Laravel audit package that ships a complete admin UI — Livewire table, Vue/Inertia table, and per-model timeline — with zero configuration."_
+_Audit logging for Laravel with a ready-made admin UI: Livewire table, Vue/Inertia table, and per-model timeline._
 
 A simple, robust audit logging package for Laravel applications. Drop one trait onto a model and every create, update, delete, and many-to-many relationship change is automatically recorded. Authentication events, manual logging, per-model subject relationships, request-level tracing, async queue support, scheduled pruning, and a configurable schema are included out of the box.
 
@@ -43,6 +43,7 @@ A simple, robust audit logging package for Laravel applications. Drop one trait 
   - [Self-fetch mode](#self-fetch-mode-standalone-vue--spa)
   - [Props / Inertia mode](#props--inertia-mode)
   - [Component props reference](#component-props-reference)
+  - [Troubleshooting the Vue components](#troubleshooting-the-vue-components)
 - [Extending the AuditLog Model](#extending-the-auditlog-model)
 - [Multitenancy](#multitenancy)
   - [Stamping Tenant Context on Every Log Entry](#stamping-tenant-context-on-every-log-entry)
@@ -254,7 +255,9 @@ class User extends Model
 
 For events not tied to a model lifecycle — approving a report, exporting data, any custom business action — the package gives you three equivalent ways to write a log entry. Pick the one that fits your style.
 
-**Facade** (recommended — no import needed, IDE-friendly):
+#### Facade
+
+Recommended — no import needed, IDE-friendly:
 
 ```php
 Audited::log(AuditAction::Approve, 'Collections', 'Approved Sunday collection.');
@@ -271,7 +274,9 @@ Audited::log(
 
 The `Audited` facade is registered automatically via Laravel's package auto-discovery — no `use` import required in your controllers or services.
 
-**Global helper** (best for quick one-liners):
+#### Global helper
+
+Best for quick one-liners:
 
 ```php
 audited(AuditAction::Approve, 'Collections', 'Approved Sunday collection.');
@@ -281,7 +286,9 @@ audited('transfer', 'Ministers', 'Transferred Rev. John to St. Peters Parish');
 
 The `audited()` helper is loaded automatically via Composer's `files` autoload — available everywhere in your application with no imports.
 
-**Service class** (explicit, useful when injecting or mocking):
+#### Service class
+
+Explicit, useful when injecting or mocking:
 
 ```php
 use Williamug\Audited\Services\ActivityLogService;
@@ -576,10 +583,10 @@ No other changes are needed. All four pivot operations are now automatically log
 |---|---|---|---|
 | `attach($ids)` | `update` | `null` | `['permissions' => [1, 2]]` |
 | `detach($ids)` | `update` | `['permissions' => [1, 2]]` | `null` |
-| `sync($ids)` | `update` × 2 | detach entry + attach entry | (see above) |
+| `sync($ids)` | `update` × n | one entry for all detached IDs | one entry per attached ID |
 | `updateExistingPivot($id, $attrs)` | `update` | `null` | `['permissions' => [1]]` |
 
-`sync()` produces two log entries when IDs change — one for the detached IDs and one for the newly attached IDs. When the synced set is identical to the current set, no entries are written.
+`sync()` writes one entry covering all detached IDs, plus one entry for **each** newly attached ID, because Laravel attaches them one at a time. When the synced set is identical to the current set, no entries are written.
 
 ### What it looks like
 
@@ -600,10 +607,11 @@ $role->permissions()->detach([2]);
 // old_values  → ['permissions' => [2]]
 // new_values  → null
 
-$role->permissions()->sync([3, 4]);
-// Role had [1, 2, 3] — writes two entries:
+$role->permissions()->sync([3, 4, 5]);
+// Role had [1, 2, 3] — writes three entries:
 // 1. Detached permissions [1, 2]
 // 2. Attached permissions [4]
+// 3. Attached permissions [5]
 // (ID 3 was already attached — no entry for it)
 ```
 
@@ -989,6 +997,17 @@ php artisan vendor:publish --tag=audited-views
 
 Published views live in `resources/views/vendor/audited/` and are never overwritten by package updates.
 
+#### Updating published files
+
+Published views and Vue components are copies, so **they do not receive fixes when you update the package**. If you published either, republish after upgrading to v3.2.5. `--force` overwrites your edits, so commit them first and reapply them afterwards:
+
+```bash
+php artisan vendor:publish --tag=audited-views --force
+php artisan vendor:publish --tag=audited-vue --force
+```
+
+The published views contain:
+
 ```
 resources/views/vendor/audited/
 ├── components/
@@ -1025,6 +1044,8 @@ Skip this step if you are using Inertia props mode.
 # .env
 AUDIT_API_ROUTES=true
 ```
+
+> **Set `AUDIT_GATE` as well.** Without it, any signed-in user can read every log entry through these routes. See [Restricting access](#restricting-access).
 
 The routes are registered with `['web', 'auth']` middleware by default. Override in `config/audit.php`:
 
@@ -1164,6 +1185,16 @@ Events: `filter-change(filters)`, `page-change(url)`
 | `perPage` | `Number` | `10` | Entries per page (self-fetch mode) |
 
 Events: `page-change(url)`
+
+### Troubleshooting the Vue components
+
+| What you see | Cause and fix |
+|---|---|
+| "Your session has ended" (401 or 419) | The user is not signed in, or `api_middleware` uses a different guard from the page. |
+| "You do not have permission" (403) | The user fails the `AUDIT_GATE` ability, or the ability was never defined. |
+| "No audit API found" (404) | Set `AUDIT_API_ROUTES=true` and run `php artisan optimize:clear`. If you changed `api_prefix`, pass the matching `endpoint` prop. |
+| Pagination does nothing | In props / Inertia mode your page must handle `@page-change`, as shown above. |
+| Badges have no colour, or TypeScript reports TS7016 | Your copies predate v3.2.5. [Republish them](#updating-published-files). |
 
 ---
 
@@ -1408,8 +1439,8 @@ Every log entry automatically captures full context about the request it came fr
 | Column | Web request | API request | CLI command |
 |---|---|---|---|
 | `platform` | `web` | `mobile` | `cli` |
-| `ip_address` | Client IP | Client IP | `null` |
-| `user_agent` | Browser UA string | Client UA string | `null` |
+| `ip_address` | Client IP | Client IP | `127.0.0.1` (placeholder) |
+| `user_agent` | Browser UA string | Client UA string | `Symfony` (placeholder) |
 | `url` | Full URL with query string | Full URL | `null` |
 | `http_method` | `GET`, `POST`, `PUT`, … | `GET`, `POST`, `PUT`, … | `null` |
 | `route_name` | Named route or `null` | Named route or `null` | `null` |

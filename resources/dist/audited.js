@@ -32,7 +32,11 @@
     li::before { content: ''; position: absolute; left: 4px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--tone, var(--_muted)); }
     li:not(:last-child)::after { content: ''; position: absolute; left: 7.5px; top: 20px; bottom: -4px; width: 1px; background: var(--_line); }
     .head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
-    .action { font-weight: 600; color: var(--tone, inherit); }
+    .action {
+      display: inline-block; padding: 1px 8px; border-radius: var(--_radius); white-space: nowrap;
+      font-size: 12px; font-weight: 600; color: var(--tone, inherit);
+      background: color-mix(in srgb, var(--tone, currentColor) 13%, transparent);
+    }
     .muted, time { color: var(--_muted); font-size: 12px; }
     time { margin-left: auto; white-space: nowrap; }
     p { margin: 0; overflow-wrap: anywhere; }
@@ -173,7 +177,11 @@
     return time
   }
 
-  const actionClass = (action) => 'action ' + (/^[\w-]+$/.test(action) ? action : '')
+  const badge = (entry) => {
+    const node = el('span', 'action ' + (/^[\w-]+$/.test(entry.action) ? entry.action : ''), entry.action_label)
+    node.setAttribute('part', 'badge')
+    return node
+  }
 
   const actorText = (entry) => {
     const type = entry.actor_type && entry.actor_type !== 'user' ? ` (${entry.actor_type})` : ''
@@ -284,7 +292,7 @@
     #entry(entry) {
       const item = el('li', /^[\w-]+$/.test(entry.action) ? entry.action : '')
       const head = el('div', 'head')
-      head.append(el('span', 'action', entry.action_label), el('span', 'muted', entry.module), timeElement(entry.created_at, relativeTime))
+      head.append(badge(entry), el('span', 'muted', entry.module), timeElement(entry.created_at, relativeTime))
       item.append(head, el('p', '', entry.description))
 
       if (entry.actor) item.append(el('p', 'muted', actorText(entry)))
@@ -439,7 +447,7 @@
       const actor = el('td', '', actorText(entry) || '—')
       if (entry.actor_level) actor.append(el('p', 'muted', entry.actor_level))
       const action = el('td', 'nowrap')
-      action.append(el('span', actionClass(entry.action), entry.action_label))
+      action.append(badge(entry))
 
       const toggle = el('button', '', 'View')
       toggle.type = 'button'

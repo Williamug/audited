@@ -1264,6 +1264,8 @@ A link:
 - expires after two hours (`ui_link_minutes`), after which the timeline asks the reader to reload the page
 - never includes IP addresses, user agents or URLs
 
+Both tags leave `updated_at` out of the before and after values, because it changes on every save. It is still stored in the log.
+
 If nobody is signed in when the link is created, anyone who has it can use it until it expires. Create links while rendering the page instead of storing them. When `src` changes, the timeline loads the new record by itself.
 
 ### Matching your design
@@ -1303,10 +1305,11 @@ audited-log-table::part(control) { background: #f9fafb; }     /* search, menus a
 audited-log-table::part(button)  { font-weight: 600; }
 audited-log-table::part(heading) { text-transform: uppercase; }
 audited-log-table::part(cell)    { padding-block: 12px; }
+audited-log-table::part(badge)   { border-radius: 999px; }    /* Create, Update… */
 audited-timeline::part(entry)    { padding-bottom: 32px; }
 ```
 
-The parts are `control`, `button`, `table`, `heading`, `cell` and `entry`. Ordinary selectors and Tailwind classes cannot reach inside the tags, which is also why your styles never break them.
+The parts are `control`, `button`, `badge`, `table`, `heading`, `cell` and `entry`. Ordinary selectors and Tailwind classes cannot reach inside the tags, which is also why your styles never break them.
 
 ### Frontend troubleshooting
 

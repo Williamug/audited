@@ -138,6 +138,9 @@ class AuditUiController extends Controller
         $old = $log->old_values ?? [];
         $new = $log->new_values ?? [];
 
+        // Still stored, but it changes on every save and says nothing new here.
+        unset($old['updated_at'], $new['updated_at']);
+
         return collect(array_keys($old + $new))->map(fn ($field) => [
             'field'  => (string) $field,
             'before' => ValueFormatter::format($old[$field] ?? null),

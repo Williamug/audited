@@ -107,3 +107,15 @@ test('auditedScripts prints nothing when the UI is disabled', function () {
 
     expect(Blade::render('@auditedScripts'))->toBe('');
 });
+
+test('updated_at is stored but left out of the displayed changes', function () {
+    $product = TestProduct::create(['name' => 'Widget', 'price' => 1]);
+    $this->travel(5)->minutes();
+    $product->update(['price' => 2]);
+
+    expect(AuditLog::withAction('update')->first()->new_values)->toHaveKey('updated_at');
+
+    $this->getJson($product->auditTimelineUrl(showValues: true))
+        ->assertJsonCount(1, 'entries.0.changes')
+        ->assertJsonPath('entries.0.changes.0.field', 'price');
+});

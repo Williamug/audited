@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Williamug\Audited\Models\AuditLog;
 use Williamug\Audited\Support\AuditAccess;
+use Williamug\Audited\Support\AuditLogQuery;
 
 class AuditLogApiController extends Controller
 {
@@ -15,22 +16,7 @@ class AuditLogApiController extends Controller
         AuditAccess::authorize();
 
         $modelClass = config('audit.model', AuditLog::class);
-        $query = $modelClass::query()->latest();
-
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('user_name', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhere('ip_address', 'like', "%{$search}%");
-            });
-        }
-
-        if ($action   = $request->input('action'))   $query->withAction($action);
-        if ($module   = $request->input('module'))   $query->forModule($module);
-        if ($level    = $request->input('level'))    $query->where('user_level', $level);
-        if ($platform = $request->input('platform')) $query->where('platform', $platform);
-        if ($dateFrom = $request->input('dateFrom')) $query->whereDate('created_at', '>=', $dateFrom);
-        if ($dateTo   = $request->input('dateTo'))   $query->whereDate('created_at', '<=', $dateTo);
+        $query = AuditLogQuery::filtered($request->only(AuditLogQuery::FILTERS));
 
         $perPage = (int) $request->input('perPage');
         $perPage = $perPage > 0 ? min($perPage, 100) : 15;

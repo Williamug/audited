@@ -139,4 +139,17 @@ return [
     'api_prefix'     => 'audited/api',
     'api_middleware' => ['web', 'auth'],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Access Gate
+    |--------------------------------------------------------------------------
+    | Name of the Gate ability a user must pass to read logs through the JSON
+    | API or the Livewire log table, e.g. 'viewAuditLogs'. Define it with
+    | Gate::define() in your application.
+    |
+    | When null, no check is made: anyone who passes 'api_middleware' can read
+    | every log entry through the API. Setting this is strongly recommended.
+    */
+    'gate' => env('AUDIT_GATE'),
+
 ];

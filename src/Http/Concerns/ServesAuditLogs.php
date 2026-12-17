@@ -46,7 +46,8 @@ trait ServesAuditLogs
         if ($dateFrom = $request->input('dateFrom')) $query->whereDate('created_at', '>=', $dateFrom);
         if ($dateTo   = $request->input('dateTo'))   $query->whereDate('created_at', '<=', $dateTo);
 
-        $perPage = min((int) $request->input('perPage', 15), 100);
+        $perPage = (int) $request->input('perPage');
+        $perPage = $perPage > 0 ? min($perPage, 100) : 15;
         $logs = $query->paginate($perPage)->withQueryString();
         $logs->through(fn ($log) => $this->transformAuditLog($log));
 

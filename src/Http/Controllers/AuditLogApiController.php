@@ -6,11 +6,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Williamug\Audited\Models\AuditLog;
+use Williamug\Audited\Support\AuditAccess;
 
 class AuditLogApiController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        AuditAccess::authorize();
+
         $modelClass = config('audit.model', AuditLog::class);
         $query = $modelClass::query()->latest();
 
@@ -29,7 +32,8 @@ class AuditLogApiController extends Controller
         if ($dateFrom = $request->input('dateFrom')) $query->whereDate('created_at', '>=', $dateFrom);
         if ($dateTo   = $request->input('dateTo'))   $query->whereDate('created_at', '<=', $dateTo);
 
-        $perPage = min((int) $request->input('perPage', 15), 100);
+        $perPage = (int) $request->input('perPage');
+        $perPage = $perPage > 0 ? min($perPage, 100) : 15;
         $logs = $query->paginate($perPage)->withQueryString();
         $logs->through(fn ($log) => $this->transform($log));
 
@@ -43,9 +47,12 @@ class AuditLogApiController extends Controller
 
     public function timeline(Request $request): JsonResponse
     {
+        AuditAccess::authorize();
+
         $modelClass = config('audit.model', AuditLog::class);
 
-        $perPage = min((int) $request->input('perPage', 10), 100);
+        $perPage = (int) $request->input('perPage');
+        $perPage = $perPage > 0 ? min($perPage, 100) : 10;
 
         $logs = $modelClass::query()
             ->where('subject_type', $request->input('subject_type'))

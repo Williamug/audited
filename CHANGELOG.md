@@ -1,5 +1,22 @@
 # Changelog
 
+## v3.4.0
+
+### Changed
+
+- The Livewire table, Livewire timeline and Blade timeline have the same design as the `/audited` page: soft badges, matching filters and tables. They follow the application's fonts, colours, corner radius and dark mode.
+- These components bring their own styles and no longer need Tailwind.
+- They leave `updated_at` out of the displayed changes. It is still stored.
+
+### Fixed
+
+- Entries saved in the same second could appear in the wrong order, or be repeated or skipped between pages.
+
+### Upgrade notes
+
+- No code changes are needed. Component names, options, access rules and `audited-*` classes are the same, and your own CSS for those classes still applies.
+- If you published the views, yours are still used. To get the new design, republish with `php artisan vendor:publish --tag=audited-views --force`, which overwrites your changes.
+
 ## v3.3.0
 
 ### Added

@@ -21,7 +21,7 @@ class Timeline extends Component
         $modelClass = config('audit.model', AuditLog::class);
 
         return view('audited::components.timeline', [
-            'logs'       => $modelClass::forSubject($this->subject)->latest()->limit($this->limit)->get(),
+            'logs'       => $modelClass::forSubject($this->subject)->latest()->latest((new $modelClass)->getKeyName())->limit($this->limit)->get(),
             'showValues' => $this->showValues,
         ]);
     }

@@ -47,7 +47,7 @@ test('timeline respects the limit prop', function () {
     $html = renderTimeline($product, ['limit' => 2]);
 
     // Only 2 entries rendered — assert a landmark present in each entry is counted correctly
-    expect(substr_count($html, 'h-2 w-2 rounded-full'))->toBe(2);
+    expect(substr_count($html, 'class="audited-timeline-entry"'))->toBe(2);
 });
 
 test('timeline renders empty state when subject has no logs', function () {
@@ -109,8 +109,8 @@ test('timeline does not render causer type badge for user actors', function () {
 
     $html = renderTimeline($product);
 
-    // The yellow system badge should NOT appear for user-type causers
-    expect($html)->not->toContain('bg-yellow-100 text-yellow-700');
+    // The system badge should NOT appear for user-type causers
+    expect($html)->not->toContain('class="audited-causer-badge"');
 });
 
 test('action label accessor formats known action correctly', function () {
@@ -158,4 +158,15 @@ test('timeline renders array values such as pivot changes', function () {
     expect(html_entity_decode(renderTimeline($product, ['showValues' => true])))
         ->toContain('[1,2]')
         ->toContain('{"a":"é/b"}');
+});
+
+test('timeline leaves updated_at out of the displayed changes', function () {
+    $product = TestProduct::create(['name' => 'Widget', 'price' => 100]);
+    AuditLog::query()->delete();
+    $this->travel(5)->minutes();
+    $product->update(['price' => 200]);
+
+    expect(renderTimeline($product, ['showValues' => true]))
+        ->toContain('<td class="audited-values-diff-field">price</td>')
+        ->not->toContain('updated_at</td>');
 });

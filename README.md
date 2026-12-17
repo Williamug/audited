@@ -37,6 +37,7 @@ A simple, robust audit logging package for Laravel applications. Drop one trait 
   - [Restricting access](#restricting-access)
   - [Global Audit Log Table](#global-audit-log-table)
   - [Per-model Timeline](#per-model-timeline)
+  - [Component styling](#component-styling)
   - [Tailwind CSS setup](#tailwind-css-setup)
   - [Customising styles with CSS](#customising-styles-with-css)
   - [Publishing and fully overriding the views](#publishing-and-fully-overriding-the-views)
@@ -958,9 +959,15 @@ If your application uses Livewire 3 or 4, a live-paginated version is available:
 
 Livewire is an **optional** dependency — the component is only registered when Livewire is detected. No error is thrown if Livewire is not installed.
 
+### Component styling
+
+The Blade and Livewire components bring their own styles, so they need no Tailwind or build step. They use your application's fonts, colours, corner radius and dark mode, read from the variables listed in [Matching your design](#matching-your-design). Set the `--audited-*` variables there to change them.
+
+If your Content Security Policy blocks inline styles, the components use the nonce from `Vite::useCspNonce()`.
+
 ### Tailwind CSS setup
 
-The package views use Tailwind CSS utility classes. In production, Tailwind's content scanner only looks at your application files — `vendor/` is excluded by default. Add the package view path to your Tailwind config so the classes are never purged.
+You only need this if you published the package's views before v3.4.0, or use `AuditAction::badgeColor()` in your own pages. It makes Tailwind generate the badge colours:
 
 **Tailwind v3 (`tailwind.config.js`):**
 
@@ -981,13 +988,11 @@ module.exports = {
 @source "../../vendor/williamug/audited/resources/views"; /* ← add this */
 ```
 
-Without this, the audit views will render with no styling in any environment where Tailwind's output is built (staging, production, or any Vite/Mix build step).
-
 ---
 
 ### Customising styles with CSS
 
-Every meaningful element in the package views has a semantic `audited-*` CSS class alongside the Tailwind utilities. You can target these with plain CSS in your own stylesheet — **no need to publish the views**.
+Every meaningful element in the package views has an `audited-*` CSS class. You can target these with plain CSS in your own stylesheet — **no need to publish the views**.
 
 **Timeline components (`<x-audited::timeline>` and `<livewire:audited.timeline>`):**
 
@@ -1053,7 +1058,7 @@ Every meaningful element in the package views has a semantic `audited-*` CSS cla
 .audited-platform-badge--cli    { background: #fef3c7; color: #92400e; }
 
 /* Style the timeline dot by action type — combine with a data attribute if needed */
-.audited-timeline-dot { border-width: 2px; }
+.audited-timeline-dot { width: 12px; height: 12px; left: 2px; }
 ```
 
 No view publishing required.
@@ -1167,7 +1172,7 @@ Both tags work inside Livewire views. Add `wire:ignore` so Livewire leaves them 
 </div>
 ```
 
-The package also has its own Livewire components, [`<livewire:audited.log-table />`](#global-audit-log-table) and [`<livewire:audited.timeline />`](#livewire-component-live-pagination). Those use Tailwind classes, so they need the [Tailwind setup](#tailwind-css-setup).
+The package also has its own Livewire components, [`<livewire:audited.log-table />`](#global-audit-log-table) and [`<livewire:audited.timeline />`](#livewire-component-live-pagination). They have the same look, need no JavaScript setup, and update through Livewire.
 
 ### Vue
 
@@ -1264,7 +1269,7 @@ A link:
 - expires after two hours (`ui_link_minutes`), after which the timeline asks the reader to reload the page
 - never includes IP addresses, user agents or URLs
 
-Both tags leave `updated_at` out of the before and after values, because it changes on every save. It is still stored in the log.
+The tags and the Blade and Livewire components leave `updated_at` out of the before and after values, because it changes on every save. It is still stored in the log.
 
 If nobody is signed in when the link is created, anyone who has it can use it until it expires. Create links while rendering the page instead of storing them. When `src` changes, the timeline loads the new record by itself.
 

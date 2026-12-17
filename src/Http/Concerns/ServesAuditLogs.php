@@ -52,6 +52,7 @@ trait ServesAuditLogs
 
         $logs = $modelClass::forSubject($subject)
             ->latest()
+            ->latest((new $modelClass)->getKeyName())
             ->paginate(min($perPage, 100))
             ->withQueryString();
 

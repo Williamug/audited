@@ -163,6 +163,10 @@ return [
     | 'ui'                 — set to false to register no UI routes.
     | 'ui_page'            — path of the page; null to register no page.
     | 'ui_page_middleware' — for the page and table, e.g. ['web', 'auth:admin'].
+    | 'ui_layout'          — Blade layout component to show the page inside, such
+    |                        as 'layouts.app' or 'app-layout'; null for a plain page.
+    | 'ui_css'             — Vite stylesheets the plain page loads, so it picks up
+    |                        your colours. Entries you do not have are skipped.
     | 'ui_prefix'          — URL prefix for the script and data routes.
     | 'ui_middleware'      — for timeline links; must start the session.
     | 'ui_link_minutes'    — how long a timeline link stays valid.
@@ -170,6 +174,8 @@ return [
     'ui'                 => env('AUDIT_UI', true),
     'ui_page'            => 'audited',
     'ui_page_middleware' => ['web'],
+    'ui_layout'          => null,
+    'ui_css'             => ['resources/css/app.css', 'resources/sass/app.scss'],
     'ui_prefix'          => 'audited/ui',
     'ui_middleware'      => ['web'],
     'ui_link_minutes'    => 120,

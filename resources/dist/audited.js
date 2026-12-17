@@ -5,8 +5,8 @@
  *   <audited-log-table></audited-log-table>
  *
  * The same tags work in Blade, Vue, React and Svelte. Styles live in a shadow
- * root, so they neither need Tailwind nor clash with the page. Theme it with the
- * --audited-* CSS variables.
+ * root, so they neither need Tailwind nor clash with the page. Fonts, colours and
+ * corner radius follow the application; override them with --audited-* variables.
  */
 (() => {
   if (customElements.get('audited-timeline')) return
@@ -15,14 +15,16 @@
   const BASE = document.currentScript?.src ?? document.baseURI
 
   const CSS = `
-    /* Colours mix with the page's own text colour, so light and dark both work
-       however the page switches between them. */
+    /* Text and font are inherited from the page. The --_ values are set by
+       matchPage() from the application's own design tokens; the fallbacks mix
+       with the text colour, so they suit any background. */
     :host {
-      --_muted: var(--audited-muted, color-mix(in srgb, currentColor 65%, transparent));
-      --_line: var(--audited-border, color-mix(in srgb, currentColor 18%, transparent));
-      --_accent: var(--audited-accent, color-mix(in srgb, #3b82f6 70%, currentColor));
+      --_muted: color-mix(in srgb, currentColor 65%, transparent);
+      --_line: color-mix(in srgb, currentColor 18%, transparent);
+      --_accent: currentColor;
+      --_radius: 6px;
       display: block; color: var(--audited-text, inherit);
-      font-family: var(--audited-font, inherit); font-size: 14px; line-height: 1.5;
+      font-family: var(--audited-font, inherit); font-size: var(--audited-font-size, 14px); line-height: 1.5;
     }
     :host([hidden]) { display: none; }
     ol { list-style: none; margin: 0; padding: 0; }
@@ -35,8 +37,14 @@
     time { margin-left: auto; white-space: nowrap; }
     p { margin: 0; overflow-wrap: anywhere; }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .filters input, .filters select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--_line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
-    .filters option { color: #111827; background: #fff; }
+    .filters input, .filters select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--_line); border-radius: var(--_radius); padding: 6px 8px; min-width: 0; }
+    /* Safari ignores border-radius on native menus, so draw the arrow here. */
+    .filters select {
+      appearance: none; padding-right: 28px; background-repeat: no-repeat; background-size: 5px 5px;
+      background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+      background-position: right 14px center, right 9px center;
+    }
+    .filters option { color: CanvasText; background: Canvas; }
     .filters [type=search] { flex: 1 1 220px; }
     .filters label { display: flex; align-items: center; gap: 6px; }
     .filters :focus-visible { outline: 2px solid var(--_accent); }
@@ -53,7 +61,8 @@
     table { border-collapse: collapse; width: 100%; font-size: 12px; }
     th, td { text-align: left; vertical-align: top; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--_line); overflow-wrap: anywhere; }
     th { color: var(--_muted); font-weight: 500; }
-    button { font: inherit; color: var(--_accent); background: none; border: 1px solid var(--_line); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+    button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--_line); border-radius: var(--_radius); padding: 4px 12px; cursor: pointer; }
+    button:hover:not(:disabled) { border-color: var(--_accent); background: color-mix(in srgb, currentColor 6%, transparent); }
     button:disabled { opacity: .6; cursor: default; }
     button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
     .create, .approve, .restore, .login { --tone: color-mix(in srgb, #16a34a 65%, currentColor); }
@@ -61,9 +70,87 @@
     .delete, .force_delete, .failed_login, .reject { --tone: color-mix(in srgb, #ef4444 65%, currentColor); }
   `
 
+  // Adopted sheets are allowed by strict content security policies.
+  const SHEET = new CSSStyleSheet()
+  SHEET.replaceSync(CSS + '[hidden] { display: none !important; }')
+
+  // ── Matching the application's design ───────────────────────────────────────
+
+  // First usable value wins. Covers Laravel starter kits and shadcn (--border,
+  // --primary…), Tailwind themes and DaisyUI (--color-*), Flux (--color-accent),
+  // Bootstrap (--bs-*) and Filament (--primary-600).
+  const TOKENS = {
+    '--_line': ['--audited-border', '--border', '--color-border', '--bs-border-color'],
+    '--_muted': ['--audited-muted', '--muted-foreground', '--color-muted-foreground', '--bs-secondary-color'],
+    '--_accent': ['--audited-accent', '--primary', '--color-primary', '--color-accent', '--bs-primary', '--primary-600'],
+    '--_radius': ['--audited-radius', '--radius', '--radius-field', '--bs-border-radius'],
+  }
+
+  // Some libraries store bare channels ("240 5% 90%" or "59, 130, 246"), and some
+  // use the same names for other things (DaisyUI's --border is a width).
+  const supports = (property, value) => value !== '' && window.CSS.supports(property, value)
+  const asColor = (value) => {
+    if (/^[\d.]+(deg)?\s+[\d.]+%\s+[\d.]+%$/.test(value)) return `hsl(${value})`
+    if (/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(value)) return `rgb(${value})`
+    return supports('color', value) ? value : ''
+  }
+  const asRadius = (value) => (supports('border-radius', value) ? value : '')
+
+  // Paint one pixel to read any colour format, including oklch, as RGB.
+  let canvas
+  const isLight = (color) => {
+    canvas ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+    canvas.clearRect(0, 0, 1, 1)
+    canvas.fillStyle = color
+    canvas.fillRect(0, 0, 1, 1)
+    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
+    return r * 0.299 + g * 0.587 + b * 0.114 > 140
+  }
+
+  const matchPage = (host) => {
+    const computed = getComputedStyle(host)
+    for (const [target, names] of Object.entries(TOKENS)) {
+      const parse = target === '--_radius' ? asRadius : asColor
+      const name = names.find((name) => parse(computed.getPropertyValue(name).trim()))
+      let value = name && parse(computed.getPropertyValue(name).trim())
+      // shadcn's --radius is for cards; its inputs and buttons use 2px less.
+      if (name === '--radius') value = `max(0px, ${value} - 2px)`
+      value ? host.style.setProperty(target, value) : host.style.removeProperty(target)
+    }
+    // Light text means a dark page: switch native menus and date pickers too.
+    host.style.colorScheme = isLight(computed.color) ? 'dark' : 'light'
+  }
+
+  // Follow theme switches, whether made with a class, an attribute or the system.
+  const hosts = new Set()
+  let timer
+  const refresh = () => {
+    hosts.forEach(matchPage)
+    clearTimeout(timer)
+    timer = setTimeout(() => hosts.forEach(matchPage), 350) // after any colour transition
+  }
+  const watchPage = () => {
+    const observer = new MutationObserver(refresh)
+    const options = { attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'data-bs-theme', 'data-mode'] }
+    observer.observe(document.documentElement, options)
+    if (document.body) observer.observe(document.body, options)
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh)
+    addEventListener('load', refresh) // stylesheets may arrive after this script
+  }
+  const follow = (host) => {
+    if (!hosts.size && !follow.watching) { follow.watching = true; watchPage() }
+    hosts.add(host)
+    matchPage(host)
+  }
+
+  // ── Building elements ───────────────────────────────────────────────────────
+
   // Everything is written as text, never as HTML: log entries hold user input.
+  // `part` lets an application style a piece with ::part(name).
+  const PARTS = { input: 'control', select: 'control', button: 'button', table: 'table', th: 'heading', td: 'cell', li: 'entry' }
   const el = (tag, className, text) => {
     const node = document.createElement(tag)
+    if (PARTS[tag]) node.setAttribute('part', PARTS[tag])
     if (className) node.className = className
     if (text !== undefined && text !== null) node.textContent = text
     return node
@@ -133,20 +220,29 @@
 
     constructor() {
       super()
-      const style = el('style', '', CSS)
       this.#status.setAttribute('role', 'status')
       this.#more.type = 'button'
       this.#more.hidden = true
       this.#more.addEventListener('click', () => this.#load(this.#page + 1))
-      this.attachShadow({ mode: 'open' }).append(style, this.#list, this.#status, this.#more)
+      const root = this.attachShadow({ mode: 'open' })
+      root.adoptedStyleSheets = [SHEET]
+      root.append(this.#list, this.#status, this.#more)
     }
 
     // Frameworks may set a property instead of an attribute, so support both.
     get src() { return this.getAttribute('src') }
     set src(value) { value ? this.setAttribute('src', value) : this.removeAttribute('src') }
 
-    connectedCallback() { this.reload() }
-    disconnectedCallback() { this.#request?.abort() }
+    connectedCallback() {
+      follow(this)
+      this.reload()
+    }
+
+    disconnectedCallback() {
+      hosts.delete(this)
+      this.#request?.abort()
+    }
+
     attributeChangedCallback(_, before, after) { if (this.isConnected && before !== after) this.reload() }
 
     reload() {
@@ -229,16 +325,20 @@
       this.#pages.hidden = true
 
       this.#buildFilters()
-      this.attachShadow({ mode: 'open' }).append(el('style', '', CSS + '[hidden] { display: none !important; }'), this.#filters, scroll, this.#status, this.#pages)
+      const root = this.attachShadow({ mode: 'open' })
+      root.adoptedStyleSheets = [SHEET]
+      root.append(this.#filters, scroll, this.#status, this.#pages)
     }
 
     connectedCallback() {
+      follow(this)
       if (!this.#started) this.#loadFilters()
       this.#started = true
       this.#load(1)
     }
 
     disconnectedCallback() {
+      hosts.delete(this)
       clearTimeout(this.#timer)
       this.#request?.abort()
     }

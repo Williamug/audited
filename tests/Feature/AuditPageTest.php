@@ -105,3 +105,34 @@ test('filter menus list the values in use', function () {
         ->assertJsonPath('modules.0', 'Imports')
         ->assertJsonPath('levels', []);
 });
+
+test('the page can be shown inside an application layout', function () {
+    allowAdmins();
+    $views = sys_get_temp_dir() . '/audited-test-views';
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($views . '/components');
+    \Illuminate\Support\Facades\File::put($views . '/components/shell.blade.php', '<main class="my-app">{{ $title }}{{ $slot }}</main>');
+    view()->addLocation($views);
+    config(['audit.ui_layout' => 'shell']);
+
+    $this->actingAs(pageUser('admin'))->get('/audited')
+        ->assertOk()
+        ->assertSee('<main class="my-app">Audit log', false)
+        ->assertSee('<audited-log-table>', false)
+        ->assertSee('audited.js', false);
+});
+
+test('the page renders when the application has no Vite build', function () {
+    allowAdmins();
+
+    $this->actingAs(pageUser('admin'))->get('/audited')->assertOk()->assertDontSee('resources/css/app.css');
+});
+
+test('inline code carries the application content security nonce', function () {
+    allowAdmins();
+    \Illuminate\Support\Facades\Vite::useCspNonce('abc123');
+
+    $html = $this->actingAs(pageUser('admin'))->get('/audited')->assertOk()->getContent();
+
+    expect(preg_match_all('/<(script|style)\b[^>]*>/', $html, $tags))->toBe(3)
+        ->and(collect($tags[0])->every(fn ($tag) => str_contains($tag, 'nonce="abc123"')))->toBeTrue();
+});

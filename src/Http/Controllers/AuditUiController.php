@@ -30,7 +30,9 @@ class AuditUiController extends Controller
     {
         AuditAccess::authorizePage();
 
-        return view('audited::page');
+        return config('audit.ui_layout')
+            ? view('audited::page-in-layout', ['layout' => config('audit.ui_layout')])
+            : view('audited::page');
     }
 
     public function logs(Request $request): JsonResponse

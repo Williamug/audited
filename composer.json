@@ -1,6 +1,6 @@
 {
   "name": "williamug/audited",
-  "description": "The only Laravel audit package that ships a complete admin UI — Livewire table, Vue/Inertia table, and per-model timeline — with zero configuration. A simple, robust audit logging package for Laravel applications. Drop one trait onto a model and every create, update, delete, and many-to-many relationship change is automatically recorded.",
+  "description": "Audit logging for Laravel with a ready-made admin UI: Livewire table, Vue/Inertia table, and per-model timeline. A simple, robust audit logging package for Laravel applications. Drop one trait onto a model and every create, update, delete, and many-to-many relationship change is automatically recorded.",
   "type": "library",
   "license": "MIT",
   "authors": [

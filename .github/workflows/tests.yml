@@ -10,10 +10,28 @@ on:
       - develop
       - main
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
     environment: Testing
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}${{ matrix.livewire == false && ' / no Livewire' || '' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # End-of-life Laravel versions the package still supports. Composer blocks
+          # them over security advisories, so the block is lifted for these jobs only.
+          - { php: '8.2', laravel: 10, testbench: '^8.0', livewire: true, allow_advisories: true }
+          - { php: '8.2', laravel: 11, testbench: '^9.0', livewire: true, allow_advisories: true }
+          - { php: '8.2', laravel: 12, testbench: '^10.0', livewire: true }
+          - { php: '8.4', laravel: 12, testbench: '^10.0', livewire: true }
+          - { php: '8.3', laravel: 13, testbench: '^11.0', livewire: true }
+          - { php: '8.4', laravel: 13, testbench: '^11.0', livewire: true }
+          - { php: '8.4', laravel: 13, testbench: '^11.0', livewire: false }
 
     steps:
       - name: Checkout
@@ -22,12 +40,22 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: 8.4
+          php-version: ${{ matrix.php }}
           tools: composer:v2
-          coverage: xdebug
+          coverage: none
+
+      - name: Remove Livewire
+        if: ${{ ! matrix.livewire }}
+        run: composer remove --dev --no-update livewire/livewire
+
+      - name: Allow packages with known advisories
+        if: ${{ matrix.allow_advisories }}
+        run: composer config policy.advisories.block false
 
       - name: Install Dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+        run: |
+          composer require --dev --no-update "orchestra/testbench:${{ matrix.testbench }}"
+          composer update --no-interaction --prefer-dist
 
       - name: Run Tests
         run: ./vendor/bin/pest

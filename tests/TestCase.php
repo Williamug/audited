@@ -19,7 +19,10 @@ abstract class TestCase extends Orchestra
 
     protected function getPackageProviders($app): array
     {
-        return [AuditServiceProvider::class];
+        // Livewire is optional, so the suite must also pass without it.
+        return class_exists(\Livewire\LivewireServiceProvider::class)
+            ? [\Livewire\LivewireServiceProvider::class, AuditServiceProvider::class]
+            : [AuditServiceProvider::class];
     }
 
     protected function getPackageAliases($app): array
@@ -31,6 +34,7 @@ abstract class TestCase extends Orchestra
 
     protected function defineEnvironment($app): void
     {
+        $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
             'driver' => 'sqlite',
@@ -61,6 +65,17 @@ abstract class TestCase extends Orchestra
             $table->unsignedInteger('stock_count')->default(0);
             $table->timestamps();
             $table->softDeletes();
+        });
+
+        Schema::create('secrets', function (Blueprint $table) {
+            $table->id();
+            $table->text('token')->nullable();
+            $table->text('options')->nullable();
+            $table->text('meta')->nullable();
+            $table->string('pin')->nullable();
+            $table->string('internal_note')->nullable();
+            $table->timestamp('expires_at')->nullable();
+            $table->timestamps();
         });
 
         Schema::create('roles', function (Blueprint $table) {

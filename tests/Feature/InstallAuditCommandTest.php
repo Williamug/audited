@@ -33,11 +33,15 @@ test('install command skips migration when one already exists', function () {
     File::delete($dummy);
 });
 
-test('install command detects no framework and says no publishing required', function () {
-    // In the test environment neither Livewire nor Inertia is loaded,
-    // and there is no package.json with vue — so "no framework" path runs.
+test('install command reports the detected stack and says no publishing required', function () {
+    // There is no package.json with vue here, so detection depends only on
+    // whether the optional Livewire dependency is installed.
+    $expected = class_exists(\Livewire\Livewire::class)
+        ? 'Detected: livewire'
+        : 'No frontend framework detected';
+
     $this->artisan('audit:install')
-        ->expectsOutputToContain('No frontend framework detected')
+        ->expectsOutputToContain($expected)
         ->expectsOutputToContain('no publishing required');
 });
 

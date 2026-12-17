@@ -14,6 +14,8 @@ A simple, robust audit logging package for Laravel applications. Drop one trait 
 
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Upgrading](#upgrading)
+- [AI agents and Laravel Boost](#ai-agents-and-laravel-boost)
 - [Configuration](#configuration)
 - [Basic Usage](#basic-usage)
   - [Automatic Model Logging with the Auditable Trait](#automatic-model-logging-with-the-auditable-trait)
@@ -118,6 +120,29 @@ php artisan migrate
 Define a `viewAuditLogs` gate, then open `/audited`. See [Restricting access](#restricting-access).
 
 That's it. The package is now active. Authentication events are logged automatically and the `audit:prune` command is scheduled quarterly without any further setup.
+
+---
+
+## Upgrading
+
+See the [upgrade guide](UPGRADE.md) for the steps between versions.
+
+## AI agents and Laravel Boost
+
+The package includes two skills for [Laravel Boost](https://laravel.com/docs/boost), so your AI agent knows how to work with it:
+
+| Skill | Teaches the agent to |
+|---|---|
+| `audited-development` | Log models and actions, show history in any frontend, control access, test |
+| `audited-upgrade` | Upgrade the package step by step, and ask before touching your audit data |
+
+Run `php artisan boost:install`, or `php artisan boost:update` if you already use Boost, and tick **williamug/audited** when asked about third-party packages. Once it is ticked, every later `boost:update` refreshes the skills.
+
+Boost only offers packages listed in your own `composer.json`. If you are not asked, check that yours includes `williamug/audited`.
+
+Then ask in plain words: "log changes to the Order model", "show this customer's history on their page" or "upgrade williamug/audited".
+
+Not using Boost? Point your agent to `vendor/williamug/audited/resources/boost/skills`.
 
 ---
 
@@ -287,9 +312,12 @@ For events not tied to a model lifecycle — approving a report, exporting data,
 
 #### Facade
 
-Recommended — no import needed, IDE-friendly:
+IDE-friendly:
 
 ```php
+use Williamug\Audited\Enums\AuditAction;
+use Williamug\Audited\Facades\Audited;
+
 Audited::log(AuditAction::Approve, 'Collections', 'Approved Sunday collection.');
 
 // With old/new values
@@ -302,7 +330,7 @@ Audited::log(
 );
 ```
 
-The `Audited` facade is registered automatically via Laravel's package auto-discovery — no `use` import required in your controllers or services.
+Import the facade in any class that has a namespace, such as controllers and services. In Blade views you can write `Audited::log()` without an import.
 
 #### Global helper
 
@@ -1801,38 +1829,7 @@ AuditLog::where('auth_guard', 'api')->forUser($user)->get();
 
 ### Upgrading existing installs
 
-If you are upgrading from an earlier version, add all new columns with a single migration:
-
-```bash
-php artisan make:migration upgrade_audit_logs_table
-```
-
-```php
-public function up(): void
-{
-    Schema::table('audit_logs', function (Blueprint $table) {
-        // Tags — arbitrary key-value context on manual log entries
-        $table->json('tags')->nullable()->after('description');
-
-        // Request context
-        $table->string('url', 2048)->nullable()->after('user_agent');
-        $table->string('http_method', 10)->nullable()->after('url');
-        $table->string('route_name', 255)->nullable()->index()->after('http_method');
-        $table->string('auth_guard', 50)->nullable()->after('route_name');
-
-        // Polymorphic subject link
-        $table->string('subject_type', 255)->nullable()->after('auth_guard');
-        $table->unsignedBigInteger('subject_id')->nullable()->after('subject_type');
-        $table->index(['subject_type', 'subject_id']);
-
-        // Request ID tracing
-        $table->string('request_id', 36)->nullable()->index()->after('subject_id');
-
-        // Causer type — distinguishes human actors from system processes
-        $table->string('causer_type', 50)->nullable()->after('user_level');
-    });
-}
-```
+Tables created before v3.1.0 are missing columns, and audited saves fail until you add them. The [upgrade guide](UPGRADE.md#add-missing-columns) has a migration that adds only what is missing.
 
 ---
 

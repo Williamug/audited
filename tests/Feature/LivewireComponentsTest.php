@@ -73,3 +73,37 @@ test('log table rechecks the gate on later requests', function () {
 
     $component->call('clearFilters')->assertForbidden();
 });
+
+test('log table pages through results with its own buttons', function () {
+    foreach (range(1, 40) as $i) {
+        TestProduct::create(['name' => "Widget {$i}"]);
+    }
+
+    Livewire::test(AuditLogTable::class)
+        ->assertSee('Showing 1–15 of 40 entries')
+        ->assertSeeHtml('aria-label="Page 3"')
+        ->call('nextPage', 'page')->assertSee('Showing 16–30 of 40 entries')
+        ->call('gotoPage', 3, 'page')->assertSee('Showing 31–40 of 40 entries')
+        ->call('previousPage', 'page')->assertSee('Showing 16–30 of 40 entries');
+});
+
+test('timeline shows page buttons only when there is more than one page', function () {
+    $product = TestProduct::create(['name' => 'Widget', 'price' => 0]);
+    Livewire::test(AuditTimeline::class, ['subject' => $product])->assertDontSeeHtml('aria-label="Pagination"');
+
+    $product->update(['price' => 1]);
+    Livewire::test(AuditTimeline::class, ['subject' => $product, 'perPage' => 1])
+        ->assertSee('Showing 1–1 of 2 entries')
+        ->call('nextPage', 'page')->assertSee('Created TestProduct');
+});
+
+test('entries saved in the same second are listed newest first', function () {
+    $this->freezeSecond();
+    foreach (['First', 'Second', 'Third'] as $name) {
+        TestProduct::create(['name' => $name]);
+    }
+
+    $logs = Livewire::test(AuditLogTable::class)->viewData('logs');
+
+    expect($logs->pluck('id')->all())->toBe($logs->pluck('id')->sortDesc()->values()->all());
+});

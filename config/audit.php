@@ -152,4 +152,22 @@ return [
     */
     'gate' => env('AUDIT_GATE'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Audited UI
+    |--------------------------------------------------------------------------
+    | Serves the <audited-timeline> tag, which works in Blade, Vue, React and
+    | Svelte without npm or Tailwind. Its data is only readable through signed
+    | links created with $model->auditTimelineUrl().
+    |
+    | 'ui'              — set to false to register no UI routes.
+    | 'ui_prefix'       — URL prefix for the script and data routes.
+    | 'ui_middleware'   — must start the session, so links can be tied to a user.
+    | 'ui_link_minutes' — how long a timeline link stays valid.
+    */
+    'ui'              => env('AUDIT_UI', true),
+    'ui_prefix'       => 'audited/ui',
+    'ui_middleware'   => ['web'],
+    'ui_link_minutes' => 120,
+
 ];

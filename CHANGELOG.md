@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.4.1
+
+### Added
+
+- Skills for AI agents: `audited-development` and `audited-upgrade`. [Laravel Boost](https://laravel.com/docs/boost) offers to install them when you run `php artisan boost:install` or `boost:update`.
+- An [upgrade guide](UPGRADE.md) covering every version, with one migration that adds any missing columns.
+
+### Fixed
+
+- The README said the `Audited` facade needs no import. Classes with a namespace must import `Williamug\Audited\Facades\Audited`.
+
 ## v3.4.0
 
 ### Changed

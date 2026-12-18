@@ -125,7 +125,29 @@ That's it. The package is now active. Authentication events are logged automatic
 
 ## Upgrading
 
-See the [upgrade guide](UPGRADE.md) for the steps between versions.
+Back up your audit table and commit your work, then:
+
+**1. Note your current version and update.**
+
+```bash
+composer show williamug/audited      # note the version before updating
+composer update williamug/audited
+php artisan view:clear
+```
+
+**2. Add any missing columns.** Coming from a version before 3.1.0? Saves fail until the table has the newer columns. The [upgrade guide](UPGRADE.md#add-missing-columns) has a migration that adds only what is missing. Run it with `php artisan migrate`, never `migrate:fresh`, which deletes your logs.
+
+**3. Define the `viewAuditLogs` gate** if you are coming from a version before 3.3.0. Without it, the `/audited` page only opens in your local environment, and the Livewire table and JSON API stay open to every signed-in user:
+
+```php
+Gate::define('viewAuditLogs', fn (User $user) => $user->is_admin);
+```
+
+**4. Refresh published files.** If you published the views, your copies are still used and keep the old design. Delete `resources/views/vendor/audited`, or republish with `php artisan vendor:publish --tag=audited-views --force`. Both discard your edits, so copy any you want to keep first. Published Vue components work the same way, with `--tag=audited-vue`.
+
+**5. Check it works.** Save an audited model, then open `/audited` and confirm the new entry is there.
+
+Each version's changes are in the [upgrade guide](UPGRADE.md), with a table showing which sections apply to you. Using an AI agent? Ask it to "upgrade williamug/audited" (see the next section).
 
 ## AI agents and Laravel Boost
 
